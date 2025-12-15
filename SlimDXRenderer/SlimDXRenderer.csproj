@@ -1,0 +1,295 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProductVersion>8.0.30703</ProductVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{6589A8D2-8EE2-4D22-89CF-097FF853765C}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>MeshBrowser</RootNamespace>
+    <AssemblyName>SlimDXRenderer</AssemblyName>
+    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
+    <TargetFrameworkProfile>
+    </TargetFrameworkProfile>
+    <FileAlignment>512</FileAlignment>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <DocumentationFile>
+    </DocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <PlatformTarget>x86</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <DocumentationFile>bin\Debug\SlimDXRenderer.XML</DocumentationFile>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DocumentationFile>
+    </DocumentationFile>
+    <DebugType>full</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <ErrorReport>prompt</ErrorReport>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <ErrorReport>prompt</ErrorReport>
+    <DocumentationFile>bin\Debug\SlimDXRenderer.XML</DocumentationFile>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
+    <DebugSymbols>true</DebugSymbols>
+    <OutputPath>bin\x86\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <DebugType>full</DebugType>
+    <PlatformTarget>x86</PlatformTarget>
+    <ErrorReport>prompt</ErrorReport>
+    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
+    <OutputPath>bin\x86\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <DocumentationFile>bin\Debug\SlimDXRenderer.XML</DocumentationFile>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>x86</PlatformTarget>
+    <ErrorReport>prompt</ErrorReport>
+    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="SlimDX, Version=4.0.13.43, Culture=neutral, PublicKeyToken=b1b0c32fd1ffe4f9, processorArchitecture=x86">
+      <HintPath>..\packages\SlimDX.4.0.13.44\lib\NET40\SlimDX.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Xml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="WpfAnimatedGif">
+      <HintPath>..\packages\WpfAnimatedGif.dll</HintPath>
+    </Reference>
+    <Reference Include="Xceed.Wpf.Toolkit">
+      <HintPath>..\packages\Xceed.Wpf.Toolkit.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="AssociationsDialog.xaml.cs">
+      <DependentUpon>AssociationsDialog.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="DataSet.cs" />
+    <Compile Include="FindVertex.xaml.cs">
+      <DependentUpon>FindVertex.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="GeoidSource.cs" />
+    <Compile Include="KDTree.cs" />
+    <Compile Include="Line.cs" />
+    <Compile Include="Loader.cs" />
+    <Compile Include="MeshLoader.cs" />
+    <Compile Include="OFFLoader.cs" />
+    <Compile Include="Properties\Settings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+      <DependentUpon>Settings.settings</DependentUpon>
+    </Compile>
+    <Compile Include="InputSetting.cs" />
+    <Compile Include="ModuleManager.cs" />
+    <Compile Include="Object3D.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Properties\Resources.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Resources.resx</DependentUpon>
+    </Compile>
+    <Compile Include="ReaderBinStl.cs" />
+    <Compile Include="ReaderCmx.cs" />
+    <Compile Include="ReaderPly.cs" />
+    <Compile Include="ReaderStl.cs" />
+    <Compile Include="ReaderTri.cs" />
+    <Compile Include="ReaderWrl.cs" />
+    <Compile Include="RenderSetting.cs" />
+    <Compile Include="SettingsWindow.xaml.cs">
+      <DependentUpon>SettingsWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="SlimDXRenderer.cs" />
+    <Compile Include="WelcomeWizard.xaml.cs">
+      <DependentUpon>WelcomeWizard.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="MeshBrowserWindow.xaml.cs">
+      <DependentUpon>MeshBrowserWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="AboutDialog.xaml.cs">
+      <DependentUpon>AboutDialog.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="ControlsWindow.xaml.cs">
+      <DependentUpon>ControlsWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="_TODOList.cs" />
+    <Service Include="{94E38DFF-614B-4cbd-B67C-F211BB35CE8B}" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Framework\Framework.csproj">
+      <Project>{20DAD44B-64E4-4084-B8BF-A357EF917AAA}</Project>
+      <Name>Framework</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\SlimDXRenderSystem\SlimDXRenderSystem.csproj">
+      <Project>{15E596E1-522E-4205-B792-190B9F47EF21}</Project>
+      <Name>SlimDXRenderSystem</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Properties\Resources.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="sdx.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="app.config" />
+    <None Include="packages.config" />
+    <None Include="Properties\Settings.settings">
+      <Generator>SettingsSingleFileGenerator</Generator>
+      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
+    </None>
+    <Resource Include="Resources\red.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="help\guide.rtf" />
+    <Resource Include="icons\lightbulb.png" />
+    <Resource Include="icons\save.png" />
+    <Resource Include="Resources\process.png" />
+    <Resource Include="icons\folder.png" />
+    <Resource Include="icons\arrow_up.png" />
+    <None Include="icons\arrow_down.png" />
+    <Resource Include="icons\camera.png" />
+    <Resource Include="icons\nopick.png" />
+    <Resource Include="icons\triangle.png" />
+    <None Include="icons\video_camera.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\green.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Resources\LightingGif.bmp" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MBLighting.gif" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MBRotate.gif" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MBTranslate.gif" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\arrow_left.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\arrow_right.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\recenter.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\WizardImage.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MBRoll.gif" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MB235.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\MBZoom.gif" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\LogoImage.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\video_camera_lock.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\search.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\searchtri.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="AssociationsDialog.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="FindVertex.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="SettingsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="WelcomeWizard.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="MeshBrowserWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="AboutDialog.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="ControlsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\favicon.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="icons\point.png" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild" Inputs="@(Fxcompile)" Outputs="@(Fxcompile->'%(Filename).fxo')">
+    <Exec Command="fxcompile.bat %(Fullpath)o %(Fullpath) @(Fxcompile)" />
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+</Project>

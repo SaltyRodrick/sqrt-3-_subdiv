@@ -1,0 +1,18 @@
+﻿<Window x:Class="MeshBrowser.ControlsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MeshBrowser"
+        mc:Ignorable="d"
+        Title="MeshBrowser Controls" Height="466" Width="700">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Bottom">
+            <Button DockPanel.Dock="Right" Width="50" Margin="5" Click="Button_Click">OK</Button>
+            <Label>
+                
+            </Label>
+        </DockPanel>
+        <RichTextBox IsReadOnly="True" IsReadOnlyCaretVisible="False" ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Auto" Name="RichTextBox" Margin="5" BorderThickness="0"/>
+    </DockPanel>
+</Window>

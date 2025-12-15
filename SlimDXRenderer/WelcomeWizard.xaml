@@ -1,0 +1,92 @@
+﻿<Window x:Class="MeshBrowser.WelcomeWizard"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:gif="http://wpfanimatedgif.codeplex.com"
+        xmlns:local="clr-namespace:MeshBrowser"
+        mc:Ignorable="d"
+        Title="Welcome to MeshBrowser" Height="350" Width="450" ResizeMode="NoResize">
+    <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Bottom" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <CheckBox x:Name="ShowOnNextRun" VerticalAlignment="Center" Margin="0,0,15,0">Show this wizard on next run</CheckBox>
+            <Button x:Name="PreviousButton" Width="70" Click="PreviousButton_Click" IsEnabled="False" Margin="5"> &lt;&lt;Previous</Button>
+            <Button x:Name="CloseButton" Width="70" Click="CloseButton_Click" Margin="5">Close</Button>
+            <Button x:Name="NextButton" Width="70" Click="NextButton_Click" Margin="5" IsDefault="True">Next &gt;&gt;</Button>
+        </StackPanel>
+        <TabControl x:Name="tabControl1" BorderThickness="0" Margin="5">
+            <TabControl.Resources>
+                <Style TargetType="TabItem">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
+            <TabItem>
+                <StackPanel>
+                    <Image Source="Resources/MB235.jpg" Width="235" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap">Welcome to MeshBrowser<LineBreak/><LineBreak/>
+
+MeshBrowser is a utility that allows you to view 3D meshes. It allows fast browsing through libraries of various file formats, such as OBJ, OFF, STL and others. <LineBreak/><LineBreak/>
+MeshBrowser can be controlled either by mouse, or by the Leap Motion Controller.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel>
+                    <Image Width="250" Stretch="UniformToFill" Margin="5" x:Name="gif1"></Image>
+                <TextBlock TextWrapping="Wrap">To rotate the object press and hold the "K" key and use one finger. Alternatively, use left mouse button.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel>
+                    <Image x:Name="gif2" Width="250" Stretch="UniformToFill" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap">To roll the object, roll your hand palm down, while pressing the "K" key.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel>
+                    <Image x:Name="gif3" Width="250" Stretch="UniformToFill" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap">To zoom the object, move your hand up or down with fingers spread, while pressing the "K" key.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel>
+                    <Image x:Name="gif4" Width="250" Stretch="UniformToFill" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap">To translate the object press and hold the "F" key and use one finger. Alternatively, use right mouse button.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel>
+                    <Image x:Name="gif5" Width="250" Stretch="UniformToFill" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap">To change the lighting direction, press and hold the "J" key and use one finger. Alternatively, press and hold the "L" key and move mouse.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+                <StackPanel Orientation="Horizontal">
+                    <Image Source="Resources/WizardImage.png" Width="200" Stretch="UniformToFill" Margin="5"></Image>
+                    <TextBlock TextWrapping="Wrap" Width="150">You can adjust control sensitivity and other parameters in the property tab on the left of the screen.</TextBlock>
+                </StackPanel>
+            </TabItem>
+            <TabItem>
+
+                <TextBlock TextWrapping="Wrap"  Margin="5">In the following dialog, select a file to view. If you do not have any meshes to browse right now, navigate to the "Meshes" folder, where you find "lion.obj".<LineBreak/>
+<LineBreak/>
+There are many useful function keys, such as<LineBreak/>
+<LineBreak/>
+"Y" - cycle filled/wireframe/points rendering<LineBreak/>
+"X" - toggle lighting<LineBreak/>
+"PgDn" - load next mesh in folder<LineBreak/>
+"PgUp" - load previous mesh in folder<LineBreak/>
+"F10" - save a screenshot<LineBreak/>
+<LineBreak/>
+For a list of all function keys, see help in the Help menu.<LineBreak/>
+<LineBreak/>
+Enjoy.</TextBlock>
+            </TabItem>
+            
+        </TabControl>
+    </DockPanel>
+</Window>

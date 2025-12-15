@@ -1,0 +1,20 @@
+﻿<Window x:Class="MeshBrowser.AboutDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MeshBrowser"
+        mc:Ignorable="d"
+        Title="About MeshBrowser" Height="350" Width="500" ResizeMode="NoResize">
+    <DockPanel>
+        <Image Height="300" DockPanel.Dock="Left" Source="Resources/LogoImage.jpg" Margin="5"></Image>
+        <Label DockPanel.Dock="Top" FontSize="16">MeshBrowser</Label>
+        <Label DockPanel.Dock="Top">Version 2.0.0</Label>
+        <Label DockPanel.Dock="Top">Copyright © VMSoft 2015</Label>
+        <Label DockPanel.Dock="Top">Libor Váša, Zdeněk Malík</Label>
+        <TextBlock Margin="5" TextWrapping="Wrap" DockPanel.Dock="Top">Please report problems to lvasa@kiv.zcu.cz</TextBlock>
+        <Button Width ="50" Margin="5" DockPanel.Dock="Bottom" HorizontalAlignment="Right" IsDefault="True" Click="Button_Click">OK</Button>
+        <Canvas></Canvas>
+        
+    </DockPanel>
+</Window>

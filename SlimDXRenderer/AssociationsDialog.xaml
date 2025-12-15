@@ -1,0 +1,36 @@
+﻿<Window x:Class="MeshBrowser.AssociationsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MeshBrowser"
+        mc:Ignorable="d"
+        Title="File Associations" Height="300" Width="300" ResizeMode="NoResize">
+    <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Bottom">
+            <Button IsDefault="True" Margin="5" Width="50" RenderTransformOrigin="0.504,0.5" Click="Button_Click">OK</Button>
+            <Button IsCancel="True" Margin="5" Width="50">Cancel</Button>
+        </StackPanel>
+        <GroupBox Header="Associated Extensions" Margin="5">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"></RowDefinition>
+                    <RowDefinition Height="Auto"></RowDefinition>
+                    <RowDefinition Height="Auto"></RowDefinition>
+                    <RowDefinition Height="Auto"></RowDefinition>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition></ColumnDefinition>
+                    <ColumnDefinition></ColumnDefinition>
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="cbObj" Margin="5" Grid.Column="0" Grid.Row="0">.Obj</CheckBox>
+                <CheckBox x:Name="cbStl" Margin="5" Grid.Column="0" Grid.Row="1">.Stl</CheckBox>
+                <CheckBox x:Name="cbWrl" Margin="5" Grid.Column="0" Grid.Row="2">.Wrl</CheckBox>
+                <CheckBox x:Name="cbOff" Margin="5" Grid.Column="0" Grid.Row="3">.Off</CheckBox>
+                <CheckBox x:Name="cbTri" Margin="5" Grid.Column="1" Grid.Row="0">.Tri</CheckBox>
+                <CheckBox x:Name="cbPly" Margin="5" Grid.Column="1" Grid.Row="1">.Ply</CheckBox>
+                <CheckBox x:Name="cbCmx" Margin="5" Grid.Column="1" Grid.Row="2">.Cmx</CheckBox>
+            </Grid>
+        </GroupBox>
+    </DockPanel>
+</Window>
