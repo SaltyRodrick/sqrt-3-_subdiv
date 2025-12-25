@@ -47,14 +47,19 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AdaptiveSubdivider.cs" />
     <Compile Include="BoundingBox.cs" />
     <Compile Include="ColorRGBA.cs" />
+    <Compile Include="CornerTable.cs" />
     <Compile Include="Edge.cs" />
+    <Compile Include="MeshAnalysis.cs" />
     <Compile Include="ObjLoader.cs" />
     <Compile Include="Point3D.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="SubdividerBase.cs" />
     <Compile Include="Triangle.cs" />
     <Compile Include="TriangleMesh.cs" />
+    <Compile Include="UniformSubdivider.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="app.config" />

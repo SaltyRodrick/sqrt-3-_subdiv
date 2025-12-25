@@ -31,7 +31,13 @@ namespace Framework
 
         public override int GetHashCode()
         {
-            return firstVertexId + secondVertexId * 1000;
+            unchecked
+            {
+                int hash = 17;
+                hash = hash * 23 + firstVertexId.GetHashCode();
+                hash = hash * 23 + secondVertexId.GetHashCode();
+                return hash;
+            }
         }
     }
 }

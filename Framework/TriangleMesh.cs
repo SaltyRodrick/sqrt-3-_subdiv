@@ -1,30 +1,34 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
 namespace Framework
 {
     public class TriangleMesh
     {
-        private Point3D[] points;
-        private Triangle[] triangles;
-        private Point3D[] normals;
-        private ColorRGBA[] colors;
-        private Point3D[] vectors;
-        
+        // --- DATA ---
+        public Point3D[] points;
+        public Triangle[] triangles;
+        public Point3D[] normals;
+        public ColorRGBA[] colors;
+        public Point3D[] vectors;
         private BoundingBox boundingBox;
 
-        public int[] cornerVertex; // returns vertex id for corner id
-        public int[] cornerOpposite; // returns opposite corner id for corner id, -1 = nonexistent
+        // --- DATA PRO OSTRÉ HRANY ---
+        // Ukládáme unikátní klíče hran, které jsou ostré
+        private HashSet<long> sharpEdges = new HashSet<long>();
 
-        #region base
+        // --- TOPOLOGIE ---
+        public CornerTable topology;
+
+        // --- PROPERTIES ---
         public BoundingBox BoundingBox
         {
-            get {
-                if (boundingBox == null)
+            get
+            {
+                if (boundingBox == null && points != null)
                     boundingBox = new BoundingBox(this.points);
-                return boundingBox; }
+                return boundingBox;
+            }
             set { boundingBox = value; }
         }
 
@@ -58,289 +62,203 @@ namespace Framework
             set { triangles = value; }
         }
 
+        // --- KONSTRUKTORY ---
         public TriangleMesh()
         {
-        }
-
-        public override string ToString()
-        {
-            string str = this.GetType().FullName + ":\r\n";
-
-            if (points != null)
-            {
-                str += "points: " + points.Length + "\r\n";
-            }
-
-            if (triangles != null)
-            {
-                str += "triangles: " + triangles.Length + "\r\n";
-            }
-            return str;
         }
 
         public TriangleMesh DeepCopy()
         {
             TriangleMesh result = new TriangleMesh();
-            result.points = (Point3D[])this.points.Clone();
-            result.triangles = (Triangle[])this.triangles.Clone();
-            return (result);
-        }
-        #endregion
+            if (this.points != null) result.points = (Point3D[])this.points.Clone();
+            if (this.triangles != null) result.triangles = (Triangle[])this.triangles.Clone();
+            if (this.colors != null) result.colors = (ColorRGBA[])this.colors.Clone();
 
-        #region ct
-        public void initDataStructureCT()
-        {
-            cornerVertex = new int[3 * triangles.Length];
-            cornerOpposite = new int[3 * triangles.Length];
-
-            for (int i = 0; i < cornerOpposite.Length; i++)
-                cornerOpposite[i] = -1;
-
-            Dictionary<Edge, int> dict = new Dictionary<Edge, int>();
-
-            for (int triangleId = 0; triangleId < triangles.Length; triangleId++)
-            {
-                Triangle triangle = triangles[triangleId];
-                int corner1 = triangleId * 3 + 0;
-                int corner2 = triangleId * 3 + 1;
-                int corner3 = triangleId * 3 + 2;
-
-                cornerVertex[triangleId * 3 + 0] = triangle.V1;
-                cornerVertex[triangleId * 3 + 1] = triangle.V2;
-                cornerVertex[triangleId * 3 + 2] = triangle.V3;
-
-                AddCorner(new Edge(triangle.V2, triangle.V3), corner1, dict);
-                AddCorner(new Edge(triangle.V3, triangle.V1), corner2, dict);
-                AddCorner(new Edge(triangle.V1, triangle.V2), corner3, dict);
-            }
-        }
-
-        private void AddCorner(Edge baseEdge, int pos, Dictionary<Edge, int> dict)
-        {
-            if (!dict.ContainsKey(baseEdge))
-            {
-                Edge oppositeEdge = new Edge(baseEdge.secondVertexId, baseEdge.firstVertexId);
-                dict.Add(oppositeEdge, pos);
-            }
-            else
-            {
-                int otherCorner = dict[baseEdge];
-                cornerOpposite[pos] = otherCorner;
-                cornerOpposite[otherCorner] = pos;
-
-                dict.Remove(baseEdge);
-            }
-        }
-
-        //cv03-2+3
-        public int[] VFincidenceCT(int vertexId)
-        {
-            List<int> incidingFaces = new List<int>();
-
-            int startCorner = -1;
-            for (int c = 0; c < cornerVertex.Length; c++)
-            {
-                if (cornerVertex[c] == vertexId) { startCorner = c; break; }
-            }
-
-            incidingFaces.Add(startCorner / 3);
-
-            TraverseFanCT_VF(startCorner, incidingFaces, true);
-            TraverseFanCT_VF(startCorner, incidingFaces, false);
-
-            return incidingFaces.ToArray();
-        }
-
-        // direction: true = CCW, false = CW
-        private void TraverseFanCT_VF(int startCorner, List<int> incidingFaces, bool direction)
-        {
-            int directionSetter = direction ? 1 : 2;
-            int directionSetterOpp = direction ? 2 : 1;
-
-            int currCorner = startCorner;
-            int currentFaceId = currCorner / 3;
-            int jumpCorner = currentFaceId * 3 + ((currCorner % 3 + directionSetterOpp) % 3);
-            int opp = cornerOpposite[jumpCorner];
-            if (opp == -1) return;
-
-            currCorner = opp;
-            currentFaceId = currCorner / 3;
-
-            while (!incidingFaces.Contains(currentFaceId))
-            {
-                incidingFaces.Add(currentFaceId);
-                jumpCorner = currentFaceId * 3 + ((currCorner % 3 + directionSetter) % 3);
-
-                opp = cornerOpposite[jumpCorner];
-                if (opp == -1) break;
-
-                currCorner = opp;
-                currentFaceId = currCorner / 3;
-            }
-        }
-
-        public int[] VVincidenceCT(int vertexId)
-        {
-            List<int> neighborVertices1 = new List<int>();
-            List<int> neighborVertices2 = new List<int>();
-
-            int startCorner = -1;
-            for (int c = 0; c < cornerVertex.Length; c++)
-            {
-                if (cornerVertex[c] == vertexId) { startCorner = c; break; }
-            }
-
-            TraverseFanVV_CT(startCorner, neighborVertices1, true);
-            TraverseFanVV_CT(startCorner, neighborVertices2, false);
-
-            return neighborVertices1.Concat(neighborVertices2).Distinct().ToArray();
-        }
-
-        // direction: true = CCW, false = CW
-        private void TraverseFanVV_CT(int startCorner, List<int> neighborVertices, bool direction)
-        {
-            int directionSetter = direction ? 1 : 2;
-            int directionSetterOpp = direction ? 2 : 1;
-
-            int currCorner = startCorner;
-            int currentFaceId = startCorner / 3;
-            int jumpCorner = currentFaceId * 3 + ((currCorner % 3 + directionSetterOpp) % 3);
-            int firstJumpCorner = jumpCorner;
-            int neighborVertexId = cornerVertex[jumpCorner];
-            int opp = -1;
-
-            do
-            {
-                neighborVertices.Add(neighborVertexId);
-
-                opp = cornerOpposite[jumpCorner];
-                if (opp == -1) // for non-manifold meshes this is necessarry
-                {
-                    neighborVertexId = cornerVertex[currentFaceId * 3 + ((jumpCorner % 3 + directionSetterOpp) % 3)]; // cant add opp in case theres only one incident face = opp never initialized to anything but -1
-                    neighborVertices.Add(neighborVertexId);
-                    break;
-                }
-
-
-                currCorner = opp;
-                currentFaceId = currCorner / 3;
-
-                jumpCorner = currentFaceId * 3 + ((currCorner % 3 + directionSetter) % 3);
-
-                neighborVertexId = cornerVertex[jumpCorner];
-            }
-            while (firstJumpCorner != jumpCorner);
-        }
-        #endregion
-
-        #region sqrt3 subdiv
-        public TriangleMesh Sqrt3()
-        {
-            TriangleMesh result = new TriangleMesh();
-
-            // 1. Alokace paměti
-            // Počet vrcholů = Staré vrcholy + 1 těžiště za každý trojúhelník
-            result.points = new Point3D[this.points.Length + this.triangles.Length];
-
-            // 2. Přepočet STARÝCH vrcholů (Relaxation step)
-            for (int i = 0; i < points.Length; i++)
-            {
-                // Použijeme modifikovanou metodu oldPoint, která aplikuje Kobbeltův vzorec
-                result.points[i] = GetSqrt3RelaxedVertex(i);
-            }
-
-            // 3. Výpočet NOVÝCH vrcholů (Centroids)
-            // V Sqrt3 vznikají nové body v těžištích trojúhelníků, ne na hranách.
-            int newVertexStartIndex = points.Length;
-
-            for (int i = 0; i < triangles.Length; i++)
-            {
-                Triangle t = triangles[i];
-                Point3D p1 = points[t.V1];
-                Point3D p2 = points[t.V2];
-                Point3D p3 = points[t.V3];
-
-                // Jednoduchý průměr souřadnic
-                Point3D centroid = (p1 + p2 + p3) / 3.0;
-                result.points[newVertexStartIndex + i] = centroid;
-            }
-
-            // 4. Generování nové topologie (Retriangulation)
-            // Loop dělí 1->4. Sqrt3 dělí 1->3.
-            // Protože používáme CornerTable, můžeme iterovat přes rohy a rovnou spojovat správné body.
-            // Výsledný počet trojúhelníků je 3x původní počet (u uzavřené sítě).
-
-            List<Triangle> newTrianglesList = new List<Triangle>();
-
-            for (int c = 0; c < cornerVertex.Length; c++)
-            {
-                int vIdx = cornerVertex[c];         // Starý vrchol
-                int currentFaceIdx = c / 3;         // Index aktuálního trojúhelníka
-                int centroidIdx = newVertexStartIndex + currentFaceIdx; // Index jeho těžiště
-
-                // V Corner Table najdeme sousední trojúhelník "proti směru hodinových ručiček"
-                // Jdeme na předchozí roh (Previous) a podíváme se na jeho Opposite.
-                int prevCorner = (c % 3 == 0) ? c + 2 : c - 1;
-                int oppCorner = cornerOpposite[prevCorner];
-
-                if (oppCorner != -1)
-                {
-                    // Jsme uvnitř sítě (máme souseda)
-                    int neighborFaceIdx = oppCorner / 3;
-                    int neighborCentroidIdx = newVertexStartIndex + neighborFaceIdx;
-
-                    // Vytvoříme nový trojúhelník: Starý vrchol -> Sousední těžiště -> Aktuální těžiště
-                    // Tímto krokem děláme implicitní "Flip" hran.
-                    newTrianglesList.Add(new Triangle(vIdx, neighborCentroidIdx, centroidIdx));
-                }
-                else
-                {
-                    // Jsme na HRANICI (Border) - Loopův kód by zde selhal, my to ošetříme.
-                    // Pokud není soused, nemůžeme se spojit s jeho těžištěm.
-                    // Musíme spojit starý vrchol s předchozím vrcholem na hranici a s aktuálním těžištěm.
-
-                    int vPrevIdx = cornerVertex[prevCorner];
-                    // Vytvoříme trojúhelník, který vyplní mezeru u hranice
-                    newTrianglesList.Add(new Triangle(vIdx, vPrevIdx, centroidIdx));
-                }
-            }
-
-            result.triangles = newTrianglesList.ToArray();
-
-            // Pro novou síť musíme znovu vybudovat Corner Table strukturu,
-            // pokud bychom chtěli dělat další iteraci subdivize.
-            result.initDataStructureCT();
+            // Kopie ostrých hran
+            result.sharpEdges = new HashSet<long>(this.sharpEdges);
 
             return result;
         }
 
-        // Pomocná metoda pro výpočet nové pozice starého vrcholu (podle článku)
-        private Point3D GetSqrt3RelaxedVertex(int vertexId)
+        public override string ToString()
         {
-            int[] vertexNeighbours = VVincidenceCT(vertexId);
-            int n = vertexNeighbours.Length;
+            string str = this.GetType().FullName + ":\r\n";
+            if (points != null) str += "points: " + points.Length + "\r\n";
+            if (triangles != null) str += "triangles: " + triangles.Length + "\r\n";
+            return str;
+        }
 
-            // Pokud je vrchol izolovaný nebo na hranici (nemá uzavřený vějíř), 
-            // incidence může vrátit méně sousedů. Pro jednoduchost zde necháme původní pozici,
-            // nebo bychom museli implementovat speciální Boundary Rules.
-            if (n < 2) return points[vertexId];
+        // --- METODY PRO OSTRÉ HRANY (SHARP EDGES) ---
 
-            // Výpočet parametru alpha podle Kobbelts (vzorec z článku)
-            // alpha = (4 - 2 * cos(2*PI / n)) / 9
-            double alpha = (4.0 - 2.0 * Math.Cos(2.0 * Math.PI / n)) / 9.0;
+        // ZMĚNA: Public (nebo internal), aby byla dostupná pro UniformSubdivider
+        public static long GetEdgeKey(int v1, int v2)
+        {
+            int min = Math.Min(v1, v2);
+            int max = Math.Max(v1, v2);
+            return ((long)min << 32) | (uint)max;
+        }
 
-            Point3D sumNeighbors = new Point3D(0, 0, 0);
-            for (int i = 0; i < n; i++)
+        public void MarkSharpEdge(int v1, int v2)
+        {
+            sharpEdges.Add(GetEdgeKey(v1, v2));
+        }
+
+        public bool IsSharpEdge(int v1, int v2)
+        {
+            return sharpEdges.Contains(GetEdgeKey(v1, v2));
+        }
+
+        public HashSet<long> GetSharpEdges()
+        {
+            return new HashSet<long>(this.sharpEdges);
+        }
+
+        public void SetSharpEdges(HashSet<long> edges)
+        {
+            this.sharpEdges = edges;
+        }
+
+        public int[] GetSharpEdgeNeighbors(int vertexId)
+        {
+            EnsureTopology();
+            int[] allNeighbors = topology.VVIncidence(vertexId);
+            List<int> sharpNeighbors = new List<int>();
+
+            foreach (int nb in allNeighbors)
             {
-                sumNeighbors += points[vertexNeighbours[i]];
+                if (IsSharpEdge(vertexId, nb))
+                {
+                    sharpNeighbors.Add(nb);
+                }
             }
 
-            // Vzorec: (1 - alpha) * P_old + alpha * (Average_of_neighbors)
-            // Pozor: V článku je sumNeighbors násobeno (alpha/n)
+            if (sharpNeighbors.Count == 2)
+            {
+                return sharpNeighbors.ToArray();
+            }
+            else if (sharpNeighbors.Count > 0)
+            {
+                return new int[0];
+            }
 
-            Point3D pOld = points[vertexId];
-            return pOld * (1.0 - alpha) + sumNeighbors * (alpha / n);
+            return null;
         }
-        #endregion
+
+        // --- GEOMETRICKÉ METODY ---
+
+        public void RebuildTopology()
+        {
+            if (triangles != null && points != null)
+                topology = new CornerTable(triangles, points.Length);
+        }
+
+        public void EnsureTopology()
+        {
+            if (topology == null) RebuildTopology();
+        }
+
+        public Point3D[] SnapSqrt3()
+        {
+            EnsureTopology();
+            ComputeLimitNormals();
+
+            Point3D[] snappedVerts = new Point3D[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                snappedVerts[i] = GetLimitPosition(i);
+            }
+            return snappedVerts;
+        }
+
+        public Point3D GetLimitPosition(int vertexIndex)
+        {
+            // 1. Kontrola ostrých hran (Feature Lines)
+            int[] sharpNeighbors = GetSharpEdgeNeighbors(vertexIndex);
+
+            if (sharpNeighbors != null)
+            {
+                if (sharpNeighbors.Length == 2)
+                {
+                    Point3D p = points[vertexIndex];
+                    Point3D n1 = points[sharpNeighbors[0]];
+                    Point3D n2 = points[sharpNeighbors[1]];
+                    return (p * 4.0 + n1 + n2) / 6.0;
+                }
+                else
+                {
+                    return points[vertexIndex];
+                }
+            }
+
+            // 2. Kontrola hranice sítě (Boundary)
+            int[] boundaryNeighbors = topology.GetBoundaryNeighbors(vertexIndex);
+            if (boundaryNeighbors != null)
+            {
+                Point3D p = points[vertexIndex];
+                Point3D n1 = points[boundaryNeighbors[0]];
+                Point3D n2 = points[boundaryNeighbors[1]];
+                return (p * 4.0 + n1 + n2) / 6.0;
+            }
+
+            // 3. Vnitřní vrchol (Interior)
+            int[] neighbors = topology.VVIncidence(vertexIndex);
+            int n = neighbors.Length;
+            if (n < 2) return points[vertexIndex];
+
+            double alpha = (4.0 - 2.0 * Math.Cos(2.0 * Math.PI / n)) / 9.0;
+            double beta = (3.0 * alpha) / (1.0 + 3.0 * alpha);
+
+            Point3D sumNeighbors = new Point3D();
+            foreach (int nb in neighbors) sumNeighbors += points[nb];
+
+            return points[vertexIndex] * (1.0 - beta) + (sumNeighbors / n) * beta;
+        }
+
+        public void ComputeLimitNormals()
+        {
+            EnsureTopology();
+            if (normals == null || normals.Length != points.Length)
+                normals = new Point3D[points.Length];
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                int[] neighbors = topology.VVIncidence(i);
+                int n = neighbors.Length;
+
+                if (n < 2)
+                {
+                    normals[i] = new Point3D(0, 0, 1);
+                    continue;
+                }
+
+                int[] boundaryNeighbors = topology.GetBoundaryNeighbors(i);
+                Point3D rawNormal;
+
+                if (boundaryNeighbors != null)
+                {
+                    Point3D t1 = points[boundaryNeighbors[1]] - points[boundaryNeighbors[0]];
+                    Point3D internalNeighbor = points[neighbors[1]];
+                    Point3D t2 = internalNeighbor - points[i];
+                    rawNormal = t1.CrossProduct(t2);
+                }
+                else
+                {
+                    Point3D t1 = new Point3D(0, 0, 0);
+                    Point3D t2 = new Point3D(0, 0, 0);
+
+                    for (int j = 0; j < n; j++)
+                    {
+                        Point3D neighborP = points[neighbors[j]];
+                        double angle = 2.0 * Math.PI * j / n;
+                        t1 += neighborP * Math.Cos(angle);
+                        t2 += neighborP * Math.Sin(angle);
+                    }
+                    rawNormal = t1.CrossProduct(t2);
+                }
+
+                double length = rawNormal.Abs();
+                normals[i] = (length > Point3D.EPSILON) ? (rawNormal / length) : new Point3D(0, 0, 1);
+            }
+        }
     }
 }
