@@ -3,24 +3,57 @@ using System.Collections.Generic;
 
 namespace Framework
 {
+    /// <summary>
+    /// Represents a triangular surface mesh with optional per-vertex attributes,
+    /// explicit topology (Corner Table), and support for sharp feature edges.
+    /// 
+    /// This class acts as the central geometric data structure used by subdivision,
+    /// limit position evaluation, Laplacian operators, and visualization utilities.
+    /// </summary>
     public class TriangleMesh
     {
-        // --- DATA ---
+        // --- GEOMETRIC DATA ---
+
+        /// <summary> Array of vertex positions.</summary>
         public Point3D[] points;
+
+        /// <summary> Array of triangular faces defined by vertex indices.</summary>
         public Triangle[] triangles;
+
+        /// <summary> Per-vertex normals, typically used for visualization of limit surfaces.</summary>
         public Point3D[] normals;
+
+        /// <summary> Per-vertex colors, used e.g. for curvature or Laplacian visualization.</summary>
         public ColorRGBA[] colors;
+
+        /// <summary> Auxiliary per-vertex vectors used for visualization</summary>
         public Point3D[] vectors;
+
+        /// <summary> Cached axis-aligned bounding box of the mesh. </summary>
         private BoundingBox boundingBox;
 
-        // --- DATA PRO OSTRÉ HRANY ---
-        // Ukládáme unikátní klíče hran, které jsou ostré
+
+
+        // --- SHARP EDGE DATA ---
+
+        /// <summary> Set of sharp (feature) edges stored as unordered vertex index pairs. These edges affect subdivision and limit position evaluation.</summary>
         private HashSet<long> sharpEdges = new HashSet<long>();
 
-        // --- TOPOLOGIE ---
+
+
+        // --- TOPOLOGY ---
+
+        /// <summary> Corner table representation of mesh connectivity. Must be rebuilt when topology changes. </summary>
         public CornerTable topology;
 
+
+
         // --- PROPERTIES ---
+
+        /// <summary>
+        /// Gets or sets the axis-aligned bounding box of the mesh.
+        /// If not explicitly set, it is computed from vertex positions on demand.
+        /// </summary>
         public BoundingBox BoundingBox
         {
             get
@@ -32,233 +65,138 @@ namespace Framework
             set { boundingBox = value; }
         }
 
-        public Point3D[] Vectors
-        {
-            get { return vectors; }
-            set { vectors = value; }
-        }
+        /// <summary>
+        /// Gets or sets vertex positions.
+        /// </summary>
+        public Point3D[] Points { get { return points; } set { points = value; } }
 
-        public Point3D[] Normals
-        {
-            get { return normals; }
-            set { normals = value; }
-        }
+        /// <summary>
+        /// Gets or sets triangle indices.
+        /// </summary>
+        public Triangle[] Triangles { get { return triangles; } set { triangles = value; } }
 
-        public ColorRGBA[] Colors
-        {
-            get { return colors; }
-            set { colors = value; }
-        }
+        /// <summary>
+        /// Gets or sets per-vertex colors.
+        /// </summary>
+        public ColorRGBA[] Colors { get { return colors; } set { colors = value; } }
 
-        public Point3D[] Points
-        {
-            get { return points; }
-            set { points = value; }
-        }
+        /// <summary>
+        /// Gets or sets per-vertex normals.
+        /// </summary>
+        public Point3D[] Normals { get { return normals; } set { normals = value; } }
 
-        public Triangle[] Triangles
-        {
-            get { return triangles; }
-            set { triangles = value; }
-        }
+        /// <summary>
+        /// Gets or sets auxiliary per-vertex vectors.
+        /// </summary>
+        public Point3D[] Vectors { get { return vectors; } set { vectors = value; } }
 
-        // --- KONSTRUKTORY ---
-        public TriangleMesh()
-        {
-        }
 
+
+        // --- CONSTRUCTORS ---
+
+        /// <summary>
+        /// Creates an empty mesh.
+        /// </summary>
+        public TriangleMesh() { }
+
+        /// <summary>
+        /// Creates a deep copy of the mesh geometry and sharp edge data.
+        /// Topology and derived data are not copied and must be rebuilt if needed.
+        /// </summary>
+        /// <returns>A new independent <see cref="TriangleMesh"/> instance.</returns>
         public TriangleMesh DeepCopy()
         {
             TriangleMesh result = new TriangleMesh();
             if (this.points != null) result.points = (Point3D[])this.points.Clone();
             if (this.triangles != null) result.triangles = (Triangle[])this.triangles.Clone();
             if (this.colors != null) result.colors = (ColorRGBA[])this.colors.Clone();
-
-            // Kopie ostrých hran
             result.sharpEdges = new HashSet<long>(this.sharpEdges);
-
             return result;
         }
 
+        /// <summary>
+        /// Returns a concise textual description of the mesh.
+        /// </summary>
         public override string ToString()
         {
-            string str = this.GetType().FullName + ":\r\n";
-            if (points != null) str += "points: " + points.Length + "\r\n";
-            if (triangles != null) str += "triangles: " + triangles.Length + "\r\n";
-            return str;
+            return $"{this.GetType().FullName}: points: {points?.Length ?? 0}, triangles: {triangles?.Length ?? 0}";
         }
 
-        // --- METODY PRO OSTRÉ HRANY (SHARP EDGES) ---
 
-        // ZMĚNA: Public (nebo internal), aby byla dostupná pro UniformSubdivider
-        public static long GetEdgeKey(int v1, int v2)
-        {
-            int min = Math.Min(v1, v2);
-            int max = Math.Max(v1, v2);
-            return ((long)min << 32) | (uint)max;
-        }
 
-        public void MarkSharpEdge(int v1, int v2)
-        {
-            sharpEdges.Add(GetEdgeKey(v1, v2));
-        }
+        // --- SHARP EDGE MANAGEMENT ---
 
-        public bool IsSharpEdge(int v1, int v2)
-        {
-            return sharpEdges.Contains(GetEdgeKey(v1, v2));
-        }
+        /// <summary>
+        /// Marks an undirected edge between two vertices as sharp.
+        /// </summary>
+        /// <param name="v1">First vertex index.</param>
+        /// <param name="v2">Second vertex index.</param>
+        public void MarkSharpEdge(int v1, int v2) => sharpEdges.Add(CornerTable.GetEdgeKey(v1, v2));
 
-        public HashSet<long> GetSharpEdges()
-        {
-            return new HashSet<long>(this.sharpEdges);
-        }
+        /// <summary>
+        /// Determines whether the edge between two vertices is marked as sharp.
+        /// </summary>
+        /// <param name="v1">First vertex index.</param>
+        /// <param name="v2">Second vertex index.</param>
+        /// <returns>True if the edge is sharp; otherwise false.</returns>
+        public bool IsSharpEdge(int v1, int v2) => sharpEdges.Contains(CornerTable.GetEdgeKey(v1, v2));
 
+        /// <summary>
+        /// Returns a copy of the set of sharp edges.
+        /// </summary>
+        public HashSet<long> GetSharpEdges() => new HashSet<long>(this.sharpEdges);
+
+        /// <summary>
+        /// Replaces the current sharp edge set.
+        /// </summary>
+        /// <param name="edges">New set of sharp edges.</param>
         public void SetSharpEdges(HashSet<long> edges)
-        {
-            this.sharpEdges = edges;
-        }
+            => this.sharpEdges = edges;
 
-        public int[] GetSharpEdgeNeighbors(int vertexId)
-        {
-            EnsureTopology();
-            int[] allNeighbors = topology.VVIncidence(vertexId);
-            List<int> sharpNeighbors = new List<int>();
 
-            foreach (int nb in allNeighbors)
-            {
-                if (IsSharpEdge(vertexId, nb))
-                {
-                    sharpNeighbors.Add(nb);
-                }
-            }
 
-            if (sharpNeighbors.Count == 2)
-            {
-                return sharpNeighbors.ToArray();
-            }
-            else if (sharpNeighbors.Count > 0)
-            {
-                return new int[0];
-            }
+        // --- TOPOLOGY MANAGEMENT ---
 
-            return null;
-        }
-
-        // --- GEOMETRICKÉ METODY ---
-
+        /// <summary>
+        /// Rebuilds the corner table topology from current triangles and vertices.
+        /// Must be called after any topological modification.
+        /// </summary>
         public void RebuildTopology()
         {
             if (triangles != null && points != null)
                 topology = new CornerTable(triangles, points.Length);
         }
 
+        /// <summary>
+        /// Ensures that a valid corner table topology exists.
+        /// Rebuilds it if necessary.
+        /// </summary>
         public void EnsureTopology()
         {
             if (topology == null) RebuildTopology();
         }
 
-        public Point3D[] SnapSqrt3()
+
+
+
+        // --- LIMIT SURFACE EVALUATION ---
+
+        /// <summary>
+        /// Snaps all vertices to their limit positions according to the sqrt3 subdivision scheme.
+        /// This method does not modify connectivity, only vertex positions and normals.
+        /// </summary>
+        public void SnapSqrt3()
         {
             EnsureTopology();
-            ComputeLimitNormals();
-
-            Point3D[] snappedVerts = new Point3D[points.Length];
+            
+            Point3D[] newPoints = new Point3D[points.Length]; // Compute limit positions independently for each vertex
             for (int i = 0; i < points.Length; i++)
             {
-                snappedVerts[i] = GetLimitPosition(i);
-            }
-            return snappedVerts;
-        }
-
-        public Point3D GetLimitPosition(int vertexIndex)
-        {
-            // 1. Kontrola ostrých hran (Feature Lines)
-            int[] sharpNeighbors = GetSharpEdgeNeighbors(vertexIndex);
-
-            if (sharpNeighbors != null)
-            {
-                if (sharpNeighbors.Length == 2)
-                {
-                    Point3D p = points[vertexIndex];
-                    Point3D n1 = points[sharpNeighbors[0]];
-                    Point3D n2 = points[sharpNeighbors[1]];
-                    return (p * 4.0 + n1 + n2) / 6.0;
-                }
-                else
-                {
-                    return points[vertexIndex];
-                }
+                newPoints[i] = MeshAnalysis.GetLimitPosition(this, i);
             }
 
-            // 2. Kontrola hranice sítě (Boundary)
-            int[] boundaryNeighbors = topology.GetBoundaryNeighbors(vertexIndex);
-            if (boundaryNeighbors != null)
-            {
-                Point3D p = points[vertexIndex];
-                Point3D n1 = points[boundaryNeighbors[0]];
-                Point3D n2 = points[boundaryNeighbors[1]];
-                return (p * 4.0 + n1 + n2) / 6.0;
-            }
-
-            // 3. Vnitřní vrchol (Interior)
-            int[] neighbors = topology.VVIncidence(vertexIndex);
-            int n = neighbors.Length;
-            if (n < 2) return points[vertexIndex];
-
-            double alpha = (4.0 - 2.0 * Math.Cos(2.0 * Math.PI / n)) / 9.0;
-            double beta = (3.0 * alpha) / (1.0 + 3.0 * alpha);
-
-            Point3D sumNeighbors = new Point3D();
-            foreach (int nb in neighbors) sumNeighbors += points[nb];
-
-            return points[vertexIndex] * (1.0 - beta) + (sumNeighbors / n) * beta;
-        }
-
-        public void ComputeLimitNormals()
-        {
-            EnsureTopology();
-            if (normals == null || normals.Length != points.Length)
-                normals = new Point3D[points.Length];
-
-            for (int i = 0; i < points.Length; i++)
-            {
-                int[] neighbors = topology.VVIncidence(i);
-                int n = neighbors.Length;
-
-                if (n < 2)
-                {
-                    normals[i] = new Point3D(0, 0, 1);
-                    continue;
-                }
-
-                int[] boundaryNeighbors = topology.GetBoundaryNeighbors(i);
-                Point3D rawNormal;
-
-                if (boundaryNeighbors != null)
-                {
-                    Point3D t1 = points[boundaryNeighbors[1]] - points[boundaryNeighbors[0]];
-                    Point3D internalNeighbor = points[neighbors[1]];
-                    Point3D t2 = internalNeighbor - points[i];
-                    rawNormal = t1.CrossProduct(t2);
-                }
-                else
-                {
-                    Point3D t1 = new Point3D(0, 0, 0);
-                    Point3D t2 = new Point3D(0, 0, 0);
-
-                    for (int j = 0; j < n; j++)
-                    {
-                        Point3D neighborP = points[neighbors[j]];
-                        double angle = 2.0 * Math.PI * j / n;
-                        t1 += neighborP * Math.Cos(angle);
-                        t2 += neighborP * Math.Sin(angle);
-                    }
-                    rawNormal = t1.CrossProduct(t2);
-                }
-
-                double length = rawNormal.Abs();
-                normals[i] = (length > Point3D.EPSILON) ? (rawNormal / length) : new Point3D(0, 0, 1);
-            }
+            this.points = newPoints;
+            this.normals = MeshAnalysis.ComputeLimitNormals(this); // Recompute limit normals for visualization
         }
     }
 }
