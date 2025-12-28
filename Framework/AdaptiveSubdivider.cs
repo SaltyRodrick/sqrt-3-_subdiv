@@ -18,12 +18,12 @@ namespace Framework
         // --- CONSTANTS & HELPERS ---
         private const double SharpAlpha = 8.0 / 27.0; /// <summary> Relaxation coefficient for sharp/boundary vertices derived from cubic B-spline analysis.</summary>
 
-        /// <summary>
-        /// Computes the decay factor for multi-step smoothing as m -> infinity, gamma -> 0, and the point moves to the limit surface.
-        /// </summary>
-        /// <param name="alpha">The relaxation parameter α based on valence.</param>
-        /// <param name="m">The number of subdivision steps applied (current level - creation level).</param>
-         /// <returns>The weight of the original position for the m-th level.</returns>
+                                                      /// <summary>
+                                                      /// Computes the decay factor for multi-step smoothing as m -> infinity, gamma -> 0, and the point moves to the limit surface.
+                                                      /// </summary>
+                                                      /// <param name="alpha">The relaxation parameter α based on valence.</param>
+                                                      /// <param name="m">The number of subdivision steps applied (current level - creation level).</param>
+                                                      /// <returns>The weight of the original position for the m-th level.</returns>
         private static double CalculateGamma(double alpha, int m) => Math.Pow((2.0 / 3.0) - alpha, m);
 
         /// <summary>
@@ -156,7 +156,7 @@ namespace Framework
                     if (shouldSplit) trianglesToSplit.Add(i);
                 }
 
-                if (trianglesToSplit.Count == 0) 
+                if (trianglesToSplit.Count == 0)
                     break; // No triangles need splitting, then the subdivision is done
 
                 foreach (int triangleId in trianglesToSplit) // Recursively split marked triangles
@@ -166,9 +166,61 @@ namespace Framework
                 }
             }
 
+            CleanupOddGenerations();
             return BuildResult(maxIterations);
         }
 
+        /// <summary>
+        /// Performs a final cleanup pass to flip edges of triangles remaining in an odd generation (split state).
+        /// This step ensures that adjacent triangles within the same refinement level are flipped to improve aspect ratios,
+        /// addressing cases where the recursive process might have terminated early due to end conditions.
+        /// </summary>
+        private void CleanupOddGenerations()
+        {
+            // Iterate repeatedly until no more flips can be performed (to handle cascading flips)
+            bool flipPerformed = true;
+            int safetyCounter = 0;
+            int maxPasses = adaptiveTriangles.Count;
+
+            while (flipPerformed && safetyCounter < maxPasses)
+            {
+                flipPerformed = false;
+                safetyCounter++;
+
+                for (int i = 0; i < adaptiveTriangles.Count; i++)
+                {
+                    if (IsTriangleDead(i)) continue;
+
+                    int gen = adaptiveGeneration[i];
+                    if (gen % 2 != 0) // Only odd gens
+                    {
+                        int edgeIndex = 2;
+                        int oppCorner = GetOppositeCornerSafe(i * 3 + edgeIndex); // The 'original' edge is always opposite to the new center tip.
+
+                        if (oppCorner != -1)
+                        {
+                            int neighborId = MeshAnalysis.GetTriangleId(oppCorner);
+
+                            if (!IsTriangleDead(neighborId))
+                            {
+                                int neighborGen = adaptiveGeneration[neighborId];
+
+
+                                if (neighborGen == gen) // Both must be same odd generation to flip safely
+                                {
+                                    Triangle t = adaptiveTriangles[i]; // Verify it's not a sharp edge
+                                    if (!IsSharpEdge(t.V1, t.V2)) // Edge 2 is between V1 and V2
+                                    {
+                                        PerformEdgeFlip(i, neighborId);
+                                        flipPerformed = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
 
         // --- INITIALIZATION & RECONSTRUCTION ---
@@ -296,7 +348,7 @@ namespace Framework
             if (gen % 2 == 0) // Even Generation (Standard 1-to-3 Split)
             {
                 EnsureOddNeighboursSplit(triangleId, gen, currentGlobalIter);
-                
+
                 if (IsTriangleDead(triangleId)) return; // Triangle might have been invalidated by neighbour updates
 
                 Triangle t = adaptiveTriangles[triangleId];
@@ -500,17 +552,17 @@ namespace Framework
             int triangle3 = AddTriangle(v2Neighbour, v2, tip, newGen);
 
             // Update incident map
-            vertexIncidentTriangle[v1] = triangle1; 
+            vertexIncidentTriangle[v1] = triangle1;
             vertexIncidentTriangle[v1Neighbour] = triangle1;
             vertexIncidentTriangle[v2Neighbour] = triangle3;
             vertexIncidentTriangle[v2] = triangle3;
             vertexIncidentTriangle[tip] = triangle1;
 
             // Link internal and external edges
-            Link(triangle1, 0, triangle2, 2);
-            Link(triangle2, 0, triangle3, 2);
-            LinkAndFixNeighbour(triangle1, 2, GetOppositeCornerSafe(currTriangleId * 3 + 1));
-            LinkAndFixNeighbour(triangle3, 1, GetOppositeCornerSafe(currTriangleId * 3 + 0));
+            Link(triangle1, 0, triangle2, 1);
+            Link(triangle2, 0, triangle3, 1);
+            LinkAndFixNeighbour(triangle1, 1, GetOppositeCornerSafe(currTriangleId * 3 + 1));
+            LinkAndFixNeighbour(triangle3, 0, GetOppositeCornerSafe(currTriangleId * 3 + 0));
 
             adaptiveTriangles[currTriangleId] = new Triangle(-1, -1, -1); // Kill old triangle
         }
@@ -540,10 +592,10 @@ namespace Framework
 
             vertexIncidentTriangle[vertexA3Tip] = triangleAId;
             vertexIncidentTriangle[vertexB3Tip] = triangleAId;
-            vertexIncidentTriangle[vertexA1] = triangleBId; 
+            vertexIncidentTriangle[vertexA1] = triangleBId;
             vertexIncidentTriangle[vertexA2] = triangleAId;
 
-            adaptiveGeneration[triangleAId]++; 
+            adaptiveGeneration[triangleAId]++;
             adaptiveGeneration[triangleBId]++;
 
             // Update connectivity
@@ -573,7 +625,10 @@ namespace Framework
             int currCorner = (t.V1 == vertexId) ? 0 : (t.V2 == vertexId) ? 1 : 2;
             int swingStart = currTriangle * 3 + currCorner;
 
-            while (true) // CW swing to find boundary start
+            int safetyCounter = 0;
+            const int MAX_STEPS = 50;
+
+            while (safetyCounter++ < MAX_STEPS) // CW swing to find boundary start
             {
                 int prevCorner = MeshAnalysis.PrevCorner(currCorner);
                 int oppCorner = GetOppositeCornerSafe(currTriangle * 3 + prevCorner);
@@ -595,6 +650,7 @@ namespace Framework
                 (prevOppCorner != -1 && GetOppositeCornerSafe(prevOppCorner) != fanStartTriangle * 3 + prevOfStartCorner))
                 yield return GetVertexId(adaptiveTriangles[fanStartTriangle], prevOfStartCorner);
 
+            safetyCounter = 0;
             do // Swing CCW to collect all neighbours
             {
                 yield return GetVertexId(adaptiveTriangles[currTriangle], MeshAnalysis.NextCorner(currCorner));
@@ -607,7 +663,7 @@ namespace Framework
 
                 currTriangle = nextT;
                 currCorner = oppPtr % 3;
-            } while (currTriangle * 3 + currCorner != fanStartTriangle * 3 + fanStartCorner);
+            } while (currTriangle * 3 + currCorner != fanStartTriangle * 3 + fanStartCorner && safetyCounter++ < MAX_STEPS);
         }
 
         /// <summary>
@@ -635,12 +691,15 @@ namespace Framework
         /// <returns>True if deviation > threshold.</returns>
         private bool CheckVertLaplace(int vertexId, double threshold, int iter, int contextTriangleId)
         {
+            if (adaptiveVertices[vertexId].IsSharp) return false; // Sharp vertices have high Laplacian magnitude, would make the program run indifenitely
+
             Point3D sum = new Point3D(0, 0, 0);
             int count = 0;
             foreach (int neighbourVertexId in GetDynamicOneRing(vertexId, contextTriangleId))
             {
                 if (neighbourVertexId >= 0 && neighbourVertexId < adaptiveVertices.Count)
                 {
+                    if (adaptiveVertices[neighbourVertexId].IsSharp) return false;
                     sum += adaptiveVertices[neighbourVertexId].GetPos(iter);
                     count++;
                 }
@@ -659,12 +718,15 @@ namespace Framework
         {
             int startTriangleId = vertexIncidentTriangle[startVertex];
             if (startTriangleId == -1 || IsTriangleDead(startTriangleId)) return startVertex;
-            
+
             Triangle t = adaptiveTriangles[startTriangleId];
             int startCornerSubIndex = (t.V1 == startVertex) ? 0 : (t.V2 == startVertex) ? 1 : 2;
             int currTriangleId = startTriangleId;
             int currCorner = startCornerSubIndex;
             int startAbs = currTriangleId * 3 + currCorner;
+
+            int safetyCounter = 0;
+            const int MAX_STEPS = 50;
 
             // Search CCW
             do
@@ -674,14 +736,15 @@ namespace Framework
 
                 int oppCorner = GetOppositeCornerSafe(currTriangleId * 3 + MeshAnalysis.PrevCorner(currCorner));
                 if (oppCorner == -1) break;
-                
-                currTriangleId = MeshAnalysis.GetTriangleId(oppCorner); 
+
+                currTriangleId = MeshAnalysis.GetTriangleId(oppCorner);
                 currCorner = oppCorner % 3;
-            } while (currTriangleId * 3 + currCorner != startAbs);
+            } while (currTriangleId * 3 + currCorner != startAbs && safetyCounter++ < MAX_STEPS);
 
             // Search CW
-            currTriangleId = startTriangleId; 
+            currTriangleId = startTriangleId;
             currCorner = startCornerSubIndex;
+            safetyCounter = 0;
             do
             {
                 int neighbourVertexId = GetVertexId(adaptiveTriangles[currTriangleId], MeshAnalysis.PrevCorner(currCorner));
@@ -691,7 +754,7 @@ namespace Framework
                 if (oppCorner == -1) break;
                 currTriangleId = MeshAnalysis.GetTriangleId(oppCorner);
                 currCorner = oppCorner % 3;
-            } while (currTriangleId * 3 + currCorner != startAbs);
+            } while (currTriangleId * 3 + currCorner != startAbs && safetyCounter++ < MAX_STEPS);
 
             return startVertex;
         }

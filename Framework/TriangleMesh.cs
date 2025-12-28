@@ -153,6 +153,65 @@ namespace Framework
         public void SetSharpEdges(HashSet<long> edges)
             => this.sharpEdges = edges;
 
+        /// <summary>
+        /// Analyzes the mesh geometry and automatically marks edges as sharp if the angle between 
+        /// adjacent triangle normals exceeds the specified threshold.
+        /// </summary>
+        /// <param name="angleThresholdDegrees">Threshold angle in degrees (e.g., 60).</param>
+        public void DetectSharpFeatures(double angleThresholdDegrees)
+        {
+            EnsureTopology();
+            sharpEdges.Clear();
+
+            Point3D[] faceNormals = new Point3D[triangles.Length];
+            for (int i = 0; i < triangles.Length; i++)
+            {
+                Triangle t = triangles[i];
+                Point3D v1 = points[t.V1];
+                Point3D v2 = points[t.V2];
+                Point3D v3 = points[t.V3];
+
+                Point3D u = v2 - v1;
+                Point3D v = v3 - v1;
+                Point3D normal = u.CrossProduct(v);
+                double len = normal.Abs();
+                if (len > 1e-9) normal /= len;
+                faceNormals[i] = normal;
+            }
+
+            double thresholdRad = angleThresholdDegrees * (Math.PI / 180.0);
+            // If angle > threshold, then cos(angle) < cos(threshold)
+            double dotThreshold = Math.Cos(thresholdRad);
+
+            for (int corner = 0; corner < topology.cornerOpposite.Length; corner++) // Iterate over all corners to find internal edges
+            {
+                int oppCorner = topology.cornerOpposite[corner];
+                if (oppCorner != -1) // If oppCorner is -1, it's a boundary
+                {
+                    if (corner < oppCorner) // Ensure we check each edge only once
+                    {
+                        int triA = MeshAnalysis.GetTriangleId(corner);
+                        int triB = MeshAnalysis.GetTriangleId(oppCorner);
+
+                        Point3D nA = faceNormals[triA];
+                        Point3D nB = faceNormals[triB];
+
+                        double dot = nA.DotProduct(nB);
+
+                        // Clamp for numerical stability
+                        if (dot > 1.0) dot = 1.0;
+                        if (dot < -1.0) dot = -1.0;
+
+                        if (dot < dotThreshold) // If dot product is less than cosine of threshold, the angle is larger -> Sharp
+                        {
+                            int v1 = topology.cornerVertex[corner];
+                            int v2 = topology.cornerVertex[MeshAnalysis.NextCorner(corner)];
+                            MarkSharpEdge(v1, v2);
+                        }
+                    }
+                }
+            }
+        }
 
 
         // --- TOPOLOGY MANAGEMENT ---
@@ -188,7 +247,7 @@ namespace Framework
         public void SnapSqrt3()
         {
             EnsureTopology();
-            
+
             Point3D[] newPoints = new Point3D[points.Length]; // Compute limit positions independently for each vertex
             for (int i = 0; i < points.Length; i++)
             {
@@ -197,6 +256,18 @@ namespace Framework
 
             this.points = newPoints;
             this.normals = MeshAnalysis.ComputeLimitNormals(this); // Recompute limit normals for visualization
+        }
+
+        /// <summary>
+        /// Removes topological data (CornerTable, SharpEdges) and auxiliary structures 
+        /// to free up memory before passing the mesh to the renderer.
+        /// The renderer only needs Points, Normals, Colors, and Triangles.
+        /// </summary>
+        public void CompactForVisualization()
+        {
+            this.topology = null;
+            this.sharpEdges = null;
+            this.boundingBox = null;
         }
     }
 }

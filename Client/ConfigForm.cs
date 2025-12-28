@@ -1,0 +1,360 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+using Framework;
+using MeshBrowser.SlimDXRenderer;
+
+namespace Client
+{
+    /// <summary>
+    /// Configuration Form for the Subdivision Application.
+    /// Allows the user to select models, subdivision modes (Uniform/Adaptive), 
+    /// parameters, and launch the visualization or experiments.
+    /// </summary>
+    public class ConfigForm : Form
+    {
+        // --- CONFIGURATION STRUCTS ---
+
+        /// <summary>
+        /// Struct to hold display and logic settings for a specific adaptive criteria.
+        /// </summary>
+        private struct CriteriaConfig
+        {
+            public int Min, Max, Default;
+            public double Scale;
+            public string Format;
+            public CriteriaConfig(int min, int max, int def, double scale, string fmt) { Min = min; Max = max; Default = def; Scale = scale; Format = fmt; }
+        }
+
+        /// <summary>Configuration settings for the three adaptive criteria (slider ranges, defaults).</summary>
+        private readonly Dictionary<int, CriteriaConfig> _criteriaSettings = new Dictionary<int, CriteriaConfig>()
+        {
+            { 0, new CriteriaConfig(1, 200, 20, 100.0, "F2") },      // 0: Edge Length
+            { 1, new CriteriaConfig(1, 1000, 80, 1000.0, "F3") },    // 1: Local Curvature
+            { 2, new CriteriaConfig(1, 500, 20, 1000.0, "F3") }      // 2: Approx Error
+        };
+
+        // --- UI CONTROLS ---
+        private Dictionary<string, TriangleMesh> _meshes;
+        private ComboBox cbModels, cbMode;
+        private Panel pnlUniform, pnlAdaptive;
+        private NumericUpDown nudIterations;
+        private CheckBox chkShowIntermediate, chkShowSplitStep;
+        private ComboBox cbCriteria;
+        private TrackBar tbThreshold;
+        private Label lblThresholdValue;
+        private Button btnRun;
+        private Button btnExp3;
+        private Button btnBatch;
+
+        /// <summary>
+        /// Initializes the form with loaded meshes.
+        /// </summary>
+        /// <param name="meshes">Dictionary of loaded meshes.</param>
+        public ConfigForm(Dictionary<string, TriangleMesh> meshes)
+        {
+            _meshes = meshes;
+            InitializeComponent();
+            UpdateVisibility();
+            UpdateThresholdControls();
+        }
+
+        // --- UI INITIALIZATION ---
+
+        /// <summary>
+        /// Sets up the form layout and controls.
+        /// </summary>
+        private void InitializeComponent()
+        {
+            this.Text = "Subdivision Configuration";
+            this.Size = new Size(400, 450); // Initial size, adjusted later by ClientSize
+            this.StartPosition = FormStartPosition.CenterScreen;
+            this.FormBorderStyle = FormBorderStyle.FixedDialog;
+            this.MaximizeBox = false;
+
+            int padding = 15;
+            int currentY = 15;
+
+            // 1. Model Selection
+            this.Controls.Add(new Label() { Text = "Select Model:", Location = new Point(padding, currentY), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) });
+            currentY += 20;
+            cbModels = new ComboBox() { Location = new Point(padding, currentY), Width = 350, DropDownStyle = ComboBoxStyle.DropDownList };
+            foreach (var name in _meshes.Keys) cbModels.Items.Add(name);
+            if (cbModels.Items.Count > 0) cbModels.SelectedIndex = 0;
+            this.Controls.Add(cbModels);
+            currentY += 35;
+
+            // 2. Mode Selection
+            this.Controls.Add(new Label() { Text = "Subdivision Mode:", Location = new Point(padding, currentY), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) });
+            currentY += 20;
+            cbMode = new ComboBox() { Location = new Point(padding, currentY), Width = 350, DropDownStyle = ComboBoxStyle.DropDownList };
+            cbMode.Items.Add("Uniform Subdivision");
+            cbMode.Items.Add("Adaptive Subdivision");
+            cbMode.SelectedIndex = 1;
+            cbMode.SelectedIndexChanged += (s, e) => UpdateVisibility(); // Trigger visibility update on change
+            this.Controls.Add(cbMode);
+            currentY += 40;
+
+            int panelY = currentY;
+            int panelHeight = 110;
+
+            // 3. Panel: Uniform Settings
+            pnlUniform = new Panel() { Location = new Point(padding, panelY), Size = new Size(350, panelHeight), Visible = false };
+            pnlUniform.BorderStyle = BorderStyle.FixedSingle;
+            pnlUniform.Controls.Add(new Label() { Text = "Levels (Double Steps):", Location = new Point(10, 10), AutoSize = true });
+            nudIterations = new NumericUpDown() { Location = new Point(10, 30), Width = 80, Minimum = 1, Maximum = 6, Value = 2 };
+            pnlUniform.Controls.Add(nudIterations);
+            chkShowIntermediate = new CheckBox() { Text = "Show Rotated Steps", Location = new Point(10, 60), AutoSize = true };
+            chkShowIntermediate.CheckedChanged += ChkShowIntermediate_CheckedChanged;
+            pnlUniform.Controls.Add(chkShowIntermediate);
+            chkShowSplitStep = new CheckBox() { Text = "Show 'Split' Step", Location = new Point(150, 60), AutoSize = true, Enabled = false };
+            pnlUniform.Controls.Add(chkShowSplitStep);
+            this.Controls.Add(pnlUniform);
+
+            // 4. Panel: Adaptive Settings
+            pnlAdaptive = new Panel() { Location = new Point(padding, panelY), Size = new Size(350, panelHeight), Visible = true };
+            pnlAdaptive.BorderStyle = BorderStyle.FixedSingle;
+            pnlAdaptive.Controls.Add(new Label() { Text = "Criteria:", Location = new Point(10, 10), AutoSize = true });
+            cbCriteria = new ComboBox() { Location = new Point(10, 28), Width = 325, DropDownStyle = ComboBoxStyle.DropDownList };
+            cbCriteria.Items.Add("0: Edge Length");
+            cbCriteria.Items.Add("1: Local Curvature");
+            cbCriteria.Items.Add("2: Approximation Error");
+            cbCriteria.SelectedIndex = 0;
+            cbCriteria.SelectedIndexChanged += (s, e) => UpdateThresholdControls(); // Update slider range on criteria change
+            pnlAdaptive.Controls.Add(cbCriteria);
+            pnlAdaptive.Controls.Add(new Label() { Text = "Threshold:", Location = new Point(10, 60), AutoSize = true });
+            tbThreshold = new TrackBar() { Location = new Point(70, 55), Width = 210, Height = 40, TickStyle = TickStyle.None };
+            tbThreshold.Scroll += (s, e) => UpdateThresholdLabel();
+            pnlAdaptive.Controls.Add(tbThreshold);
+            lblThresholdValue = new Label() { Text = "0.00", Location = new Point(285, 62), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) };
+            pnlAdaptive.Controls.Add(lblThresholdValue);
+            this.Controls.Add(pnlAdaptive);
+
+            // Set currentY after panels
+            currentY = panelY + panelHeight + 15;
+
+            // 5. Buttons
+            btnRun = new Button() { Text = "Run Visualization", Location = new Point(padding, currentY), Width = 350, Height = 45, Font = new Font(this.Font, FontStyle.Bold), BackColor = Color.LightBlue };
+            btnRun.Click += BtnRun_Click;
+            this.Controls.Add(btnRun);
+            currentY += 50; // Gap + button height
+
+            btnBatch = new Button() { Text = "Run Batch Experiments (All Models)", Location = new Point(padding, currentY), Width = 350, Height = 35 };
+            btnBatch.Click += BtnBatch_Click;
+            this.Controls.Add(btnBatch);
+            currentY += 35; // Button height
+
+            // Final correction: ClientSize sets the internal area so currentY + reserve fits
+            this.ClientSize = new Size(385, currentY + 15);
+        }
+
+        // --- EVENT HANDLERS ---
+
+        /// <summary>
+        /// Toggles the availability of the split-step checkbox based on intermediate steps.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event data.</param>
+        private void ChkShowIntermediate_CheckedChanged(object sender, EventArgs e)
+        {
+            chkShowSplitStep.Enabled = chkShowIntermediate.Checked; // Only enable split view if rotation view is enabled
+            if (!chkShowIntermediate.Checked) chkShowSplitStep.Checked = false;
+        }
+
+        /// <summary>
+        /// Updates the visibility of configuration panels based on the selected mode.
+        /// </summary>
+        private void UpdateVisibility()
+        {
+            bool isUniform = cbMode.SelectedIndex == 0;
+            pnlUniform.Visible = isUniform;
+            pnlAdaptive.Visible = !isUniform;
+        }
+
+        /// <summary>
+        /// Updates the min/max/tick values of the threshold slider based on selected criteria.
+        /// </summary>
+        private void UpdateThresholdControls()
+        {
+            if (!_criteriaSettings.ContainsKey(cbCriteria.SelectedIndex)) return;
+            CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
+            tbThreshold.Minimum = cfg.Min; tbThreshold.Maximum = cfg.Max;
+            tbThreshold.TickFrequency = (cfg.Max - cfg.Min) / 10;
+            tbThreshold.Value = Math.Max(cfg.Min, Math.Min(cfg.Max, cfg.Default));
+            UpdateThresholdLabel();
+        }
+
+        /// <summary>
+        /// Updates the text label displaying the current threshold value.
+        /// </summary>
+        private void UpdateThresholdLabel()
+        {
+            CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
+            lblThresholdValue.Text = (tbThreshold.Value / cfg.Scale).ToString(cfg.Format); // Normalize integer trackbar value to float
+        }
+
+        /// <summary>
+        /// Handler for Experiment 3 (Efficiency Comparison on a single mesh).
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event data.</param>
+        private void BtnExp3_Click(object sender, EventArgs e)
+        {
+            if (cbModels.SelectedItem == null || !_meshes.ContainsKey(cbModels.SelectedItem.ToString())) return;
+
+            this.Cursor = Cursors.WaitCursor;
+            TriangleMesh mesh = _meshes[cbModels.SelectedItem.ToString()];
+
+            Experiments.RunEfficiencyComparison(mesh); // Delegate logic to experiments class
+
+            this.Cursor = Cursors.Default;
+            MessageBox.Show("Efficiency experiment finished. Check Console.", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        /// <summary>
+        /// Handler for Batch Experiments.
+        /// Instantiates BatchExperimentRunner to process all meshes.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event data.</param>
+        private void BtnBatch_Click(object sender, EventArgs e)
+        {
+            if (_meshes == null || _meshes.Count == 0)
+            {
+                MessageBox.Show("No models loaded to process.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // Confirm action as it might take time
+            var res = MessageBox.Show($"This will run all experiments on {_meshes.Count} models.\n" +
+                                      "Uniform: 3 levels (6 steps).\n" +
+                                      "Adaptive: All criteria with multiple thresholds.\n\n" +
+                                      "It may take a significant amount of time. \n\n" +
+                                      "Significant amount of disk space required (based on input model sizes) [GB].\n\n" +
+                                      "Continue?",
+                                      "Start Batch Run", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+
+            if (res == DialogResult.Yes)
+            {
+                this.Cursor = Cursors.WaitCursor;
+                this.Enabled = false; // Block UI interactions
+
+                try
+                {
+                    // Run the batch process
+                    BatchExperimentRunner runner = new BatchExperimentRunner(_meshes);
+                    runner.RunAll();
+
+                    MessageBox.Show("Batch processing finished successfully.\nResults saved in 'BatchResults' folder.", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Critical Error during batch run: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    this.Cursor = Cursors.Default;
+                    this.Enabled = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Handler for the main visualization button.
+        /// Prepares input parameters and delegates the execution to Experiments.cs.
+        /// Then launches the renderer with the result.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event data.</param>
+        private void BtnRun_Click(object sender, EventArgs e)
+        {
+            if (cbModels.SelectedItem == null || !_meshes.ContainsKey(cbModels.SelectedItem.ToString())) return;
+
+            // Prepare Initial State UI
+            string selectedModelName = cbModels.SelectedItem.ToString();
+            TriangleMesh meshOriginal = _meshes[selectedModelName].DeepCopy();
+            meshOriginal.DetectSharpFeatures(60.0);
+
+            this.Cursor = Cursors.WaitCursor;
+            btnRun.Enabled = false;
+
+            // Gather UI Parameters 
+            bool isUniform = (cbMode.SelectedIndex == 0);
+            int uniLevels = (int)nudIterations.Value;
+            bool showRotated = chkShowIntermediate.Checked;
+            bool showSplit = chkShowSplitStep.Checked;
+
+            int adpIdx = cbCriteria.SelectedIndex;
+            CriteriaConfig cfg = _criteriaSettings[adpIdx];
+            double adpThreshold = tbThreshold.Value / cfg.Scale;
+            string adpName = cbCriteria.SelectedItem.ToString();
+
+            var task = System.Threading.Tasks.Task.Factory.StartNew<List<TriangleMesh>>(() => // Run on background
+            {
+                return Experiments.RunDetailedExperiment(
+                    meshOriginal,
+                    selectedModelName,
+                    isUniform,
+                    uniLevels,
+                    showRotated,
+                    showSplit,
+                    adpIdx,
+                    adpName,
+                    adpThreshold
+                );
+            });
+
+            task.ContinueWith(t => // What happens after finishing
+            {
+                this.Cursor = Cursors.Default;
+                btnRun.Enabled = true;
+
+                if (t.IsFaulted)
+                {
+                    Exception ex = t.Exception;
+                    while (ex is AggregateException && ex.InnerException != null) ex = ex.InnerException;
+                    MessageBox.Show($"Error during experiment: {ex.Message}", "Computation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    this.Show();
+                }
+                else
+                {
+                    List<TriangleMesh> meshSeq = t.Result;
+
+                    foreach (var mesh in meshSeq)
+                    {
+                        mesh.CompactForVisualization();
+                    }
+
+                    GC.Collect(); // Force collection because of the renderer..
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+
+                    this.Hide();
+                    try
+                    {
+                        SlimDXRenderer renderer = new SlimDXRenderer();
+                        renderer.ShowColorAttribute = true;
+
+                        // Blocks until window is closed
+                        renderer.ShowRenderWindow(meshSeq.ToArray());
+
+                        if (renderer is IDisposable d) d.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"Renderer Error: {ex.Message}\n\nTip: Try reducing the number of subdivision levels.",
+                                        "Visualizer Crash", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        this.Show();
+                    }
+                    finally
+                    {
+                        // Restart application to prevent DirectX context issues on reuse
+                        Application.Restart();
+                    }
+                }
+
+            }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
+        }
+    }
+}

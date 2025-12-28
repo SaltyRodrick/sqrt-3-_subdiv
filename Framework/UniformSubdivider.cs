@@ -38,14 +38,15 @@ namespace Framework
         /// </summary>
         /// <param name="mesh">Input mesh.</param>
         /// <param name="enableBoundarySplit">If true, boundary rules are applied fully (used in the second step of a double-step).</param>
+        /// <param name="performFlip">If true (default), edges are flipped (standard sqrt3). If false, only 1-to-3 split is performed.</param>
         /// <returns>A new mesh instance with refined geometry and topology.</returns>
-        public TriangleMesh Subdivide(TriangleMesh mesh, bool enableBoundarySplit = false)
+        public TriangleMesh Subdivide(TriangleMesh mesh, bool enableBoundarySplit = false, bool performFlip = true)
         {
             mesh.EnsureTopology();
             CornerTable oldTopo = mesh.topology;
             int nOldVerts = mesh.points.Length;
             int nOldTriangles = mesh.triangles.Length;
-            
+
             Point3D[] newPoints = new Point3D[nOldVerts + nOldTriangles]; // The new mesh contains all relaxed og vertices plus one new vertex per original face
             for (int i = 0; i < nOldVerts; i++) // Calculate new positions for old verts
             {
@@ -71,7 +72,7 @@ namespace Framework
             TriangleMesh result = new TriangleMesh();
             result.points = newPoints;
 
-            
+
             for (int triangleId = 0; triangleId < nOldTriangles; triangleId++) // Iterate over every original triangle and construct the 3 new triangles associated with it
             {
                 // Index of the new vertex inserted at the center of this triangle.
@@ -79,7 +80,7 @@ namespace Framework
 
                 for (int k = 0; k < 3; k++) // Process all corners
                 {
-                    int currentCorner = triangleId * 3 + k; 
+                    int currentCorner = triangleId * 3 + k;
                     int currOldVertex = oldTopo.cornerVertex[currentCorner];
                     int nextOldVertex = oldTopo.cornerVertex[MeshAnalysis.NextCorner(currentCorner)]; // currOldVertex -> nextOldVertex defines the edge
 
@@ -89,7 +90,7 @@ namespace Framework
 
                     bool isBoundaryEdge = (oppCorner == -1);
                     bool isSharp = mesh.IsSharpEdge(currOldVertex, nextOldVertex);
-                    bool shouldFlip = !isBoundaryEdge && !isSharp; // Flip the edge unless it's a boundary or sharp feature
+                    bool shouldFlip = performFlip && !isBoundaryEdge && !isSharp; // Flip the edge unless it's a boundary or sharp feature
 
                     int newTriangleId = triangleId * 3 + k;
                     int baseC = newTriangleId * 3;
@@ -102,7 +103,7 @@ namespace Framework
                         p3 = currCenterVertexId;
 
                         if (isSharp) // Preserve sharp edge status in the new mesh
-                            result.MarkSharpEdge(currOldVertex, nextOldVertex); 
+                            result.MarkSharpEdge(currOldVertex, nextOldVertex);
                     }
                     else // Flip - edge (currOldVertex, nextOldVertex) is removed
                     {
@@ -122,9 +123,9 @@ namespace Framework
                     newCornerVerts[baseC + 2] = p3;
 
                     // Link internal edges for adjacency
-                    Link(edgeLinker, newCornerOpp, p1, p2, baseC + 0);
-                    Link(edgeLinker, newCornerOpp, p2, p3, baseC + 1);
-                    Link(edgeLinker, newCornerOpp, p3, p1, baseC + 2);
+                    Link(edgeLinker, newCornerOpp, p1, p2, baseC + 2);
+                    Link(edgeLinker, newCornerOpp, p2, p3, baseC + 0);
+                    Link(edgeLinker, newCornerOpp, p3, p1, baseC + 1);
                 }
             }
 
@@ -142,7 +143,7 @@ namespace Framework
         /// <param name="u">The start vertex index of the current directed edge.</param>
         /// <param name="w">The end vertex index of the current directed edge.</param>
         /// <param name="cornerId">The index of the current corner associated with edge u->w.</param>
-        private void Link(Dictionary<long, int> edgeLinker, int[] newCornerOpp, int u, int w, int cornerId) 
+        private void Link(Dictionary<long, int> edgeLinker, int[] newCornerOpp, int u, int w, int cornerId)
         {
             long key = CornerTable.GetEdgeKey(u, w); // Get unique key
             if (edgeLinker.TryGetValue(key, out int oppCorner)) // Mate found, connect
@@ -168,7 +169,7 @@ namespace Framework
         {
             int[] boundaryNeighbours = mesh.topology.GetBoundaryNeighbours(vertexId);
             if (boundaryNeighbours == null) // Detect if vertex is on a boundary or a sharp crease
-                boundaryNeighbours = mesh.GetSharpEdgeNeighbours(vertexId); 
+                boundaryNeighbours = mesh.GetSharpEdgeNeighbours(vertexId);
 
             Point3D vertexOld = mesh.points[vertexId];
 
