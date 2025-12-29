@@ -27,13 +27,13 @@ namespace Client
         private readonly Dictionary<int, double[]> _adaptiveParams = new Dictionary<int, double[]>
         {
             // 0: Edge Length (Factors relative to model size)
-            { 0, new double[] { 0.20, 0.10, 0.05, 0.03, 0.02, 0.01, 0.005 } }, 
+            { 0, new double[] { 0.10, 0.075, 0.05, 0.025, 0.01, 0.005, 0.0025 } }, 
             
             // 1: Local Curvature (Laplacian magnitude also scales with size)
-            { 1, new double[] { 0.10, 0.05, 0.025, 0.01, 0.005, 0.002, 0.001 } }, 
+            { 1, new double[] { 0.10, 0.075, 0.05, 0.025, 0.01, 0.005, 0.0025 } }, 
             
             // 2: Approx Error (Euclidean distance factors)
-            { 2, new double[] { 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0005 } }
+            { 2, new double[] { 0.10, 0.075, 0.05, 0.025, 0.01, 0.005, 0.0025 } }
         };
 
         private readonly string[] _criteriaNames = { "EdgeLength", "Curvature", "ApproxError" };
@@ -225,7 +225,7 @@ namespace Client
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[Error] {ex.Message}");
+                            //Console.WriteLine($"[Error] {ex.Message}");
                             resMaxErr[modelName].Add(-1);
                             resAvgErr[modelName].Add(-1);
                             resTris[modelName].Add(-1);
