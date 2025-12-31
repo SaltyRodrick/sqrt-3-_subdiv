@@ -157,7 +157,7 @@ namespace Framework
         /// Analyzes the mesh geometry and automatically marks edges as sharp if the angle between 
         /// adjacent triangle normals exceeds the specified threshold.
         /// </summary>
-        /// <param name="angleThresholdDegrees">Threshold angle in degrees (e.g., 60).</param>
+        /// <param name="angleThresholdDegrees">Threshold angle in degrees.</param>
         public void DetectSharpFeatures(double angleThresholdDegrees)
         {
             EnsureTopology();
@@ -202,10 +202,11 @@ namespace Framework
                         if (dot > 1.0) dot = 1.0;
                         if (dot < -1.0) dot = -1.0;
 
-                        if (dot < dotThreshold) // If dot product is less than cosine of threshold, the angle is larger -> Sharp
+                        if (dot < dotThreshold)
                         {
-                            int v1 = topology.cornerVertex[corner];
-                            int v2 = topology.cornerVertex[MeshAnalysis.NextCorner(corner)];
+                            // Edge opposite to corner opposite
+                            int v1 = topology.cornerVertex[MeshAnalysis.NextCorner(corner)];
+                            int v2 = topology.cornerVertex[MeshAnalysis.PrevCorner(corner)];
                             MarkSharpEdge(v1, v2);
                         }
                     }
@@ -236,6 +237,18 @@ namespace Framework
         }
 
 
+        /// <summary>
+        /// Removes topological data (CornerTable, SharpEdges) and auxiliary structures 
+        /// to free up memory before passing the mesh to the renderer.
+        /// The renderer only needs Points, Normals, Colors, and Triangles.
+        /// </summary>
+        public void CompactForVisualization()
+        {
+            this.topology = null;
+            this.sharpEdges = null;
+            this.boundingBox = null;
+        }
+
 
 
         // --- LIMIT SURFACE EVALUATION ---
@@ -256,18 +269,6 @@ namespace Framework
 
             this.points = newPoints;
             this.normals = MeshAnalysis.ComputeLimitNormals(this); // Recompute limit normals for visualization
-        }
-
-        /// <summary>
-        /// Removes topological data (CornerTable, SharpEdges) and auxiliary structures 
-        /// to free up memory before passing the mesh to the renderer.
-        /// The renderer only needs Points, Normals, Colors, and Triangles.
-        /// </summary>
-        public void CompactForVisualization()
-        {
-            this.topology = null;
-            this.sharpEdges = null;
-            this.boundingBox = null;
         }
     }
 }

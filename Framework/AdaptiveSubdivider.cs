@@ -325,7 +325,7 @@ namespace Framework
             TriangleMesh result = new TriangleMesh();
             result.points = finalPoints;
             result.triangles = finalTriangles.ToArray();
-            result.topology = new CornerTable(finalCornerVertex, finalCornerOpposite, finalPoints.Length);
+            //result.topology = new CornerTable(finalCornerVertex, finalCornerOpposite, finalPoints.Length);
             result.SetSharpEdges(new HashSet<long>(adaptiveSharpEdges));
             return result;
         }
@@ -356,9 +356,48 @@ namespace Framework
                 Point3D p2 = adaptiveVertices[t.V2].GetPos(currentGlobalIter);
                 Point3D p3 = adaptiveVertices[t.V3].GetPos(currentGlobalIter);
 
+                // 1. Calculate geometric center (Insertion position)
                 Point3D newVertex = GetCentroid(p1, p2, p3);
-                Point3D newLimitVertex = GetCentroid(adaptiveVertices[t.V1].LimitPos, adaptiveVertices[t.V2].LimitPos, adaptiveVertices[t.V3].LimitPos); // Average of corners' limits
+                Point3D neighborSum = p1 + p2 + p3; // Start with current corners
+                int neighborCount = 3;
 
+                for (int i = 0; i < 3; i++)
+                {
+                    int oppCorner = GetOppositeCornerSafe(triangleId * 3 + i);
+                    if (oppCorner != -1)
+                    {
+                        int oppTriId = MeshAnalysis.GetTriangleId(oppCorner);
+                        if (!IsTriangleDead(oppTriId))
+                        {
+                            // Check generation to decide how to get the "center" of the neighbor
+                            int oppGen = adaptiveGeneration[oppTriId];
+                            Triangle oppT = adaptiveTriangles[oppTriId];
+
+                            Point3D neighborCenter;
+
+                            // If neighbor is Odd, it is already split. Its V3 is the center vertex we need.
+                            if (oppGen % 2 != 0)
+                            {
+                                neighborCenter = adaptiveVertices[oppT.V3].GetPos(currentGlobalIter);
+                            }
+                            else // If neighbor is Even, it is not split yet. We calculate where its center WOULD be.
+                            {
+                                Point3D op1 = adaptiveVertices[oppT.V1].GetPos(currentGlobalIter);
+                                Point3D op2 = adaptiveVertices[oppT.V2].GetPos(currentGlobalIter);
+                                Point3D op3 = adaptiveVertices[oppT.V3].GetPos(currentGlobalIter);
+                                neighborCenter = GetCentroid(op1, op2, op3);
+                            }
+
+                            neighborSum += neighborCenter;
+                            neighborCount++;
+                        }
+                    }
+                }
+
+                Point3D newLimitVertex = SubdividerBase.CalculateLimitInteriorPos(newVertex, neighborSum, neighborCount); // Apply the limit mask
+
+
+                // 3. Register vertex and perform split
                 int newVertexId = adaptiveVertices.Count;
                 adaptiveVertices.Add(new AdaptiveVertex(newVertex, newLimitVertex, 6, currentGlobalIter, false));
                 vertexIncidentTriangle.Add(-1);
@@ -379,7 +418,7 @@ namespace Framework
                     RecursiveSubdivide(triangleOppId, currentGlobalIter);
                     if (IsTriangleDead(triangleId)) return;
 
-                    oppCorner = GetOppositeCornerSafe(triangleId * 3 + sharedCornerLocalId); // Re-fetch mate after potential updates
+                    oppCorner = GetOppositeCornerSafe(triangleId * 3 + sharedCornerLocalId); // Refetch mate after potential updates
                     triangleOppId = (oppCorner != -1) ? MeshAnalysis.GetTriangleId(oppCorner) : -1;
                 }
 

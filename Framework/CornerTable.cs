@@ -151,21 +151,39 @@ namespace Framework
             int currCorner = startCorner;
             while (true)
             {
+                // 1. Roh odpovídající hraně, kterou chceme překročit
+                // CW: Prev, CCW: Next (Toto bylo správně)
                 int edgeCorner = clockwise ? MeshAnalysis.PrevCorner(currCorner) : MeshAnalysis.NextCorner(currCorner);
+
+                // 2. Najdeme protější roh v sousedním trojúhelníku
                 int oppCorner = cornerOpposite[edgeCorner];
 
-                if (oppCorner == -1) // boundary edge found -> return adjacent corner
-                { 
-                    hitBoundary = true; 
-                    return currCorner; 
-                }
-                if (oppCorner == startCorner)  // closed fan -> return original start
-                { 
-                    hitBoundary = false;
-                    return startCorner; 
+                // Pokud tam soused není, narazili jsme na hranici
+                if (oppCorner == -1)
+                {
+                    hitBoundary = true;
+                    return currCorner;
                 }
 
-                currCorner = oppCorner; // advance around the fan by opposite corners
+                // Pokud jsme se vrátili na začátek, fan je uzavřený
+                // (Kontrola cyklu - stačí porovnat s původním startCorner, ale musíme nejdřív updatovat pivot)
+
+                // 3. POSUN NA PŮVODNÍ VRCHOL V SOUSEDNÍM TROJÚHELNÍKU (ZDE BYLA CHYBA)
+                // Když překročíme hranu, musíme na novém trojúhelníku najít roh, který sdílí NÁŠ vrchol (pivot).
+                // Pravidlo pro orientaci (0-1-2) je:
+                // CW (po směru) -> v sousedovi je pivot na PrevCorner(opp)
+                // CCW (proti směru) -> v sousedovi je pivot na NextCorner(opp)
+
+                int nextCornerOnPivot = clockwise ? MeshAnalysis.PrevCorner(oppCorner) : MeshAnalysis.NextCorner(oppCorner);
+
+                // Kontrola uzavření smyčky
+                if (nextCornerOnPivot == startCorner)
+                {
+                    hitBoundary = false;
+                    return startCorner;
+                }
+
+                currCorner = nextCornerOnPivot; // Pokračujeme v rotaci
             }
         }
 
@@ -196,31 +214,46 @@ namespace Framework
         /// </summary>
         /// <param name="vertexId">Vertex index whose neighbours are requested.</param>
         /// <returns>Array of neighbouring vertex indices (may be empty for isolated vertex).</returns>
+        /// <summary>
+        /// Returns the list of vertex indices that are 1-ring neighbours of the given vertex.
+        /// The ordering is counter-clockwise around the vertex; for boundary vertices the ordering
+        /// starts at the boundary and continues inward.
+        /// </summary>
         public int[] VVIncidence(int vertexId)
         {
             int startCorner = vertexFirstCorner[vertexId];
             if (startCorner == -1) return new int[0]; // no incident corners -> empty neighbour set
 
-            int fanStartCorner = SwingFan(startCorner, true, out bool isBoundary); // find canonical start corner
+            // 1. Najdeme začátek vějíře (pokud je na hranici, swingneme po směru hodin, kam až to jde)
+            int fanStartCorner = SwingFan(startCorner, true, out bool isBoundary);
 
             List<int> neighbours = new List<int>();
             int currCorner = fanStartCorner;
 
+            // 2. Pokud jsme na hranici, první soused je ten "vlevo" (proti směru hodin od hrany, kde jsme narazili)
             if (isBoundary)
             {
-                neighbours.Add(cornerVertex[MeshAnalysis.PrevCorner(currCorner)]); // include boundary neighbour before start
+                neighbours.Add(cornerVertex[MeshAnalysis.PrevCorner(currCorner)]); 
             }
 
             int loopStart = currCorner;
             do
             {
-                neighbours.Add(cornerVertex[MeshAnalysis.NextCorner(currCorner)]); // add the vertex opposite next corner
+                // 3. Přidáme souseda spojeného hranou "Next"
+                neighbours.Add(cornerVertex[MeshAnalysis.NextCorner(currCorner)]);
 
+                // 4. Přechod do dalšího trojúhelníku (CCW - proti směru hodin)
                 int nextCorner = MeshAnalysis.NextCorner(currCorner);
-                int oppCorner = cornerOpposite[nextCorner]; // traverse to opposite triangle if exists
+                int oppCorner = cornerOpposite[nextCorner];
 
-                if (oppCorner == -1) break; // reached boundary -> stop
-                currCorner = oppCorner;
+                if (oppCorner == -1) break; // Narazili jsme na hranici -> konec
+
+                // --- OPRAVA ZDE ---
+                // Původně: currCorner = oppCorner; (CHYBA: skok na protější vrchol)
+                // Správně: Musíme zůstat na našem 'vertexId'.
+                // V sousedním trojúhelníku je náš vrchol na pozici NextCorner(oppCorner),
+                // protože přecházíme hranu v CCW směru.
+                currCorner = MeshAnalysis.NextCorner(oppCorner);
 
             } while (currCorner != loopStart);
 

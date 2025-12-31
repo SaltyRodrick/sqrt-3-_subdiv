@@ -80,17 +80,23 @@ namespace Framework
         // BOUNDARY / CREASE (Sharp edges and mesh boundary)
 
         /// <summary>
-        /// One-step smoothing mask for a boundary / crease vertex (used during iterative smoothing).
+        /// Smoothing mask for existing boundary vertices (Relaxation step).
         /// Weights: 4/27 * prev + 19/27 * curr + 4/27 * next.
-        /// This is a small symmetric 3-point mask that preserves boundary behavior.
         /// </summary>
-        /// <param name="pPrev">Previous (boundary) neighbour.</param>
-        /// <param name="pCurr">Current vertex position.</param>
-        /// <param name="pNext">Next (boundary) neighbour.</param>
-        /// <returns>Smoothed position for boundary vertex.</returns>
         public static Point3D CalculateBoundarySmoothingPos(Point3D pPrev, Point3D pCurr, Point3D pNext)
         {
-            return (pPrev * 4.0 + pCurr * 19.0 + pNext * 4.0) / 27.0; // symmetric 3-tap smoothing
+            return (pPrev * 4.0 + pCurr * 19.0 + pNext * 4.0) / 27.0;
+        }
+
+        /// <summary>
+        /// Calculation for new vertices inserted on a boundary edge (Split step).
+        /// </summary>
+        /// <param name="pOuter">The boundary neighbor outside the current edge.</param>
+        /// <param name="pNear">The vertex of the current edge closer to the new point.</param>
+        /// <param name="pFar">The vertex of the current edge further from the new point.</param>
+        public static Point3D CalculateBoundarySplitPos(Point3D pOuter, Point3D pNear, Point3D pFar)
+        {
+            return (pOuter * 1.0 + pNear * 16.0 + pFar * 10.0) / 27.0;
         }
 
         /// <summary>

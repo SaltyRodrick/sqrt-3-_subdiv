@@ -98,7 +98,6 @@ namespace Client
             List<ExperimentStep> history = new List<ExperimentStep>();
 
             // 1. Initial State
-            originalMesh.ColorizeByLaplacian();
             meshSeq.Add(originalMesh);
 
             ErrorMetrics initialErrors = CalculateGeometricErrors(originalMesh);
@@ -141,7 +140,6 @@ namespace Client
                     if (showSplit)
                     {
                         TriangleMesh splitOnly = uniform.Subdivide(current, enableBoundarySplit: false, performFlip: false);
-                        splitOnly.ColorizeByLaplacian();
                         meshSeq.Add(splitOnly);
                     }
 
@@ -150,7 +148,6 @@ namespace Client
 
                     if (showRotated)
                     {
-                        step1.ColorizeByLaplacian();
                         meshSeq.Add(step1);
 
                         globalStepCounter++;
@@ -174,13 +171,11 @@ namespace Client
                     if (showSplit)
                     {
                         TriangleMesh splitOnly2 = uniform.Subdivide(step1, enableBoundarySplit: true, performFlip: false);
-                        splitOnly2.ColorizeByLaplacian();
                         meshSeq.Add(splitOnly2);
                     }
 
                     // D. Second Half-Step (Full Refinement)
                     TriangleMesh step2 = uniform.Subdivide(step1, enableBoundarySplit: true, performFlip: true);
-                    step2.ColorizeByLaplacian();
                     meshSeq.Add(step2);
 
                     current = step2;
@@ -205,13 +200,12 @@ namespace Client
                 // E. Limit Surface
                 TriangleMesh limit = current.DeepCopy();
                 limit.SnapSqrt3();
-                limit.ColorizeByLaplacian();
                 meshSeq.Add(limit);
             }
             else
             {
                 // --- ADAPTIVE LOGIC ---
-                int maxIter = 10;
+                int maxIter = 11;
 
                 Console.WriteLine($"Criteria:   {adpCriteriaName}");
                 Console.WriteLine($"Threshold:  {adpThreshold}");
@@ -242,12 +236,10 @@ namespace Client
                 Console.WriteLine($"   Max Error: {finalErrors.MaxError:F6}");
                 Console.WriteLine($"   Avg Error: {finalErrors.AvgError:F6}");
 
-                res.ColorizeByLaplacian();
                 meshSeq.Add(res);
 
                 TriangleMesh limit = res.DeepCopy();
                 limit.SnapSqrt3();
-                limit.ColorizeByLaplacian();
                 meshSeq.Add(limit);
             }
 
@@ -275,7 +267,7 @@ namespace Client
             bool assumptionRatio = true;
             bool assumptionError = true;
 
-            // A) RATIO TEST
+            // RATIO TEST
             if (isUniform)
             {
                 double expectedRatio = showRotated ? 3.0 : 9.0;
@@ -296,7 +288,7 @@ namespace Client
                 Console.WriteLine("1) Ratio Test:\t\t\tN/A (Adaptive)");
             }
 
-            // B) ERROR MONOTONICITY
+            // ERROR MONOTONICITY
             if (isUniform)
             {
                 for (int i = 1; i < history.Count; i++)
@@ -317,13 +309,6 @@ namespace Client
 
                 Console.WriteLine($"2) Error Reduction Test:\t{(decreased ? "PASSED" : "FAILED")}");
                 Console.WriteLine($"   (Initial: {startErr:F6} -> Final: {endErr:F6})");
-            }
-
-            // C) THRESHOLD CHECK
-            if (!isUniform && criteriaIdx == 2) // 2 = Approximation Error
-            {
-                bool thresholdMet = history.Last().Errors.MaxError <= threshold;
-                Console.WriteLine($"3) Threshold Check (<{threshold}):\t{(thresholdMet ? "PASSED" : "FAILED")}");
             }
 
             Console.WriteLine("---------------------------------------------------------");

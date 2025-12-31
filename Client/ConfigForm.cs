@@ -27,12 +27,15 @@ namespace Client
             public CriteriaConfig(int min, int max, int def, double scale, string fmt) { Min = min; Max = max; Default = def; Scale = scale; Format = fmt; }
         }
 
-        /// <summary>Configuration settings for the three adaptive criteria (slider ranges, defaults).</summary>
+        /// <summary>
+        /// Configuration settings for the three adaptive criteria.
+        /// Ranges are now conceptualized as percentages of the model diagonal
+        /// </summary>
         private readonly Dictionary<int, CriteriaConfig> _criteriaSettings = new Dictionary<int, CriteriaConfig>()
         {
-            { 0, new CriteriaConfig(1, 200, 20, 100.0, "F2") },      // 0: Edge Length
-            { 1, new CriteriaConfig(1, 1000, 80, 1000.0, "F3") },    // 1: Local Curvature
-            { 2, new CriteriaConfig(1, 500, 20, 1000.0, "F3") }      // 2: Approx Error
+            { 0, new CriteriaConfig(1, 40, 4, 4.0, "F2") },
+            { 1, new CriteriaConfig(1, 40, 4, 4.0, "F2") },
+            { 2, new CriteriaConfig(1, 40, 2, 20.0, "F2") }
         };
 
         // --- UI CONTROLS ---
@@ -45,7 +48,6 @@ namespace Client
         private TrackBar tbThreshold;
         private Label lblThresholdValue;
         private Button btnRun;
-        private Button btnExp3;
         private Button btnBatch;
 
         /// <summary>
@@ -68,7 +70,7 @@ namespace Client
         private void InitializeComponent()
         {
             this.Text = "Subdivision Configuration";
-            this.Size = new Size(400, 450); // Initial size, adjusted later by ClientSize
+            this.Size = new Size(400, 480);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -92,12 +94,12 @@ namespace Client
             cbMode.Items.Add("Uniform Subdivision");
             cbMode.Items.Add("Adaptive Subdivision");
             cbMode.SelectedIndex = 1;
-            cbMode.SelectedIndexChanged += (s, e) => UpdateVisibility(); // Trigger visibility update on change
+            cbMode.SelectedIndexChanged += (s, e) => UpdateVisibility();
             this.Controls.Add(cbMode);
             currentY += 40;
 
             int panelY = currentY;
-            int panelHeight = 110;
+            int panelHeight = 130;
 
             // 3. Panel: Uniform Settings
             pnlUniform = new Panel() { Location = new Point(padding, panelY), Size = new Size(350, panelHeight), Visible = false };
@@ -121,14 +123,18 @@ namespace Client
             cbCriteria.Items.Add("1: Local Curvature");
             cbCriteria.Items.Add("2: Approximation Error");
             cbCriteria.SelectedIndex = 0;
-            cbCriteria.SelectedIndexChanged += (s, e) => UpdateThresholdControls(); // Update slider range on criteria change
+            cbCriteria.SelectedIndexChanged += (s, e) => UpdateThresholdControls();
             pnlAdaptive.Controls.Add(cbCriteria);
+
+            // Threshold Controls
             pnlAdaptive.Controls.Add(new Label() { Text = "Threshold:", Location = new Point(10, 60), AutoSize = true });
-            tbThreshold = new TrackBar() { Location = new Point(70, 55), Width = 210, Height = 40, TickStyle = TickStyle.None };
+            lblThresholdValue = new Label() { Text = "0.00 %", Location = new Point(270, 60), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) };
+            pnlAdaptive.Controls.Add(lblThresholdValue);
+
+            tbThreshold = new TrackBar() { Location = new Point(5, 80), Width = 335, Height = 40, TickStyle = TickStyle.None };
             tbThreshold.Scroll += (s, e) => UpdateThresholdLabel();
             pnlAdaptive.Controls.Add(tbThreshold);
-            lblThresholdValue = new Label() { Text = "0.00", Location = new Point(285, 62), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) };
-            pnlAdaptive.Controls.Add(lblThresholdValue);
+
             this.Controls.Add(pnlAdaptive);
 
             // Set currentY after panels
@@ -138,14 +144,14 @@ namespace Client
             btnRun = new Button() { Text = "Run Visualization", Location = new Point(padding, currentY), Width = 350, Height = 45, Font = new Font(this.Font, FontStyle.Bold), BackColor = Color.LightBlue };
             btnRun.Click += BtnRun_Click;
             this.Controls.Add(btnRun);
-            currentY += 50; // Gap + button height
+            currentY += 50;
 
             btnBatch = new Button() { Text = "Run Batch Experiments (All Models)", Location = new Point(padding, currentY), Width = 350, Height = 35 };
             btnBatch.Click += BtnBatch_Click;
             this.Controls.Add(btnBatch);
-            currentY += 35; // Button height
+            currentY += 35;
 
-            // Final correction: ClientSize sets the internal area so currentY + reserve fits
+            // Final resize
             this.ClientSize = new Size(385, currentY + 15);
         }
 
@@ -158,7 +164,7 @@ namespace Client
         /// <param name="e">The event data.</param>
         private void ChkShowIntermediate_CheckedChanged(object sender, EventArgs e)
         {
-            chkShowSplitStep.Enabled = chkShowIntermediate.Checked; // Only enable split view if rotation view is enabled
+            chkShowSplitStep.Enabled = chkShowIntermediate.Checked;
             if (!chkShowIntermediate.Checked) chkShowSplitStep.Checked = false;
         }
 
@@ -179,37 +185,23 @@ namespace Client
         {
             if (!_criteriaSettings.ContainsKey(cbCriteria.SelectedIndex)) return;
             CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
-            tbThreshold.Minimum = cfg.Min; tbThreshold.Maximum = cfg.Max;
+
+            tbThreshold.Minimum = cfg.Min;
+            tbThreshold.Maximum = cfg.Max;
             tbThreshold.TickFrequency = (cfg.Max - cfg.Min) / 10;
             tbThreshold.Value = Math.Max(cfg.Min, Math.Min(cfg.Max, cfg.Default));
+
             UpdateThresholdLabel();
         }
 
         /// <summary>
-        /// Updates the text label displaying the current threshold value.
+        /// Updates the text label displaying the current threshold value in percentage.
         /// </summary>
         private void UpdateThresholdLabel()
         {
             CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
-            lblThresholdValue.Text = (tbThreshold.Value / cfg.Scale).ToString(cfg.Format); // Normalize integer trackbar value to float
-        }
-
-        /// <summary>
-        /// Handler for Experiment 3 (Efficiency Comparison on a single mesh).
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event data.</param>
-        private void BtnExp3_Click(object sender, EventArgs e)
-        {
-            if (cbModels.SelectedItem == null || !_meshes.ContainsKey(cbModels.SelectedItem.ToString())) return;
-
-            this.Cursor = Cursors.WaitCursor;
-            TriangleMesh mesh = _meshes[cbModels.SelectedItem.ToString()];
-
-            Experiments.RunEfficiencyComparison(mesh); // Delegate logic to experiments class
-
-            this.Cursor = Cursors.Default;
-            MessageBox.Show("Efficiency experiment finished. Check Console.", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            double percentage = tbThreshold.Value / cfg.Scale;
+            lblThresholdValue.Text = $"{percentage.ToString(cfg.Format)} %";
         }
 
         /// <summary>
@@ -226,26 +218,22 @@ namespace Client
                 return;
             }
 
-            // Confirm action as it might take time
             var res = MessageBox.Show($"This will run all experiments on {_meshes.Count} models.\n" +
                                       "Uniform: 3 levels (6 steps).\n" +
-                                      "Adaptive: All criteria with multiple thresholds.\n\n" +
-                                      "It may take a significant amount of time. \n\n" +
-                                      "Significant amount of disk space required (based on input model sizes) [GB].\n\n" +
+                                      "Adaptive: All criteria with multiple relative thresholds.\n\n" +
+                                      "It may take a significant amount of time and disk space.\n\n" +
                                       "Continue?",
                                       "Start Batch Run", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
 
             if (res == DialogResult.Yes)
             {
                 this.Cursor = Cursors.WaitCursor;
-                this.Enabled = false; // Block UI interactions
+                this.Enabled = false;
 
                 try
                 {
-                    // Run the batch process
                     BatchExperimentRunner runner = new BatchExperimentRunner(_meshes);
                     runner.RunAll();
-
                     MessageBox.Show("Batch processing finished successfully.\nResults saved in 'BatchResults' folder.", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
@@ -258,6 +246,33 @@ namespace Client
                     this.Enabled = true;
                 }
             }
+        }
+
+        /// <summary>
+        /// Calculates the bounding box diagonal length of a mesh.
+        /// Helper used to convert percentage threshold to absolute units.
+        /// </summary>
+        /// <param name="mesh">The mesh to evaluate.</param>
+        /// <returns>The diagonal length of the bounding box.</returns>
+        private double GetMeshDiagonal(TriangleMesh mesh)
+        {
+            if (mesh.points == null || mesh.points.Length == 0) return 1.0;
+
+            double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+
+            foreach (var p in mesh.points)
+            {
+                if (p.X < minX) minX = p.X; if (p.X > maxX) maxX = p.X;
+                if (p.Y < minY) minY = p.Y; if (p.Y > maxY) maxY = p.Y;
+                if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
+            }
+
+            double dx = maxX - minX;
+            double dy = maxY - minY;
+            double dz = maxZ - minZ;
+
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
         /// <summary>
@@ -274,7 +289,7 @@ namespace Client
             // Prepare Initial State UI
             string selectedModelName = cbModels.SelectedItem.ToString();
             TriangleMesh meshOriginal = _meshes[selectedModelName].DeepCopy();
-            meshOriginal.DetectSharpFeatures(60.0);
+            meshOriginal.DetectSharpFeatures(60); // Change
 
             this.Cursor = Cursors.WaitCursor;
             btnRun.Enabled = false;
@@ -286,11 +301,20 @@ namespace Client
             bool showSplit = chkShowSplitStep.Checked;
 
             int adpIdx = cbCriteria.SelectedIndex;
-            CriteriaConfig cfg = _criteriaSettings[adpIdx];
-            double adpThreshold = tbThreshold.Value / cfg.Scale;
             string adpName = cbCriteria.SelectedItem.ToString();
 
-            var task = System.Threading.Tasks.Task.Factory.StartNew<List<TriangleMesh>>(() => // Run on background
+            // --- CRITICAL CHANGE: Calculate Absolute Threshold from Percentage ---
+            CriteriaConfig cfg = _criteriaSettings[adpIdx];
+            double percentage = tbThreshold.Value / cfg.Scale;
+            double factor = percentage / 100.0;
+
+            // Compute Diagonal
+            double diag = GetMeshDiagonal(meshOriginal);
+
+            // Final Absolute Threshold passed to logic
+            double adpAbsoluteThreshold = factor * diag;
+
+            var task = System.Threading.Tasks.Task.Factory.StartNew<List<TriangleMesh>>(() =>
             {
                 return Experiments.RunDetailedExperiment(
                     meshOriginal,
@@ -301,11 +325,11 @@ namespace Client
                     showSplit,
                     adpIdx,
                     adpName,
-                    adpThreshold
+                    adpAbsoluteThreshold // Passing converted absolute value
                 );
             });
 
-            task.ContinueWith(t => // What happens after finishing
+            task.ContinueWith(t =>
             {
                 this.Cursor = Cursors.Default;
                 btnRun.Enabled = true;
@@ -315,18 +339,13 @@ namespace Client
                     Exception ex = t.Exception;
                     while (ex is AggregateException && ex.InnerException != null) ex = ex.InnerException;
                     MessageBox.Show($"Error during experiment: {ex.Message}", "Computation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    this.Show();
                 }
                 else
                 {
                     List<TriangleMesh> meshSeq = t.Result;
+                    foreach (var mesh in meshSeq) mesh.CompactForVisualization();
 
-                    foreach (var mesh in meshSeq)
-                    {
-                        mesh.CompactForVisualization();
-                    }
-
-                    GC.Collect(); // Force collection because of the renderer..
+                    GC.Collect();
                     GC.WaitForPendingFinalizers();
                     GC.Collect();
 
@@ -335,25 +354,19 @@ namespace Client
                     {
                         SlimDXRenderer renderer = new SlimDXRenderer();
                         renderer.ShowColorAttribute = true;
-
-                        // Blocks until window is closed
                         renderer.ShowRenderWindow(meshSeq.ToArray());
-
                         if (renderer is IDisposable d) d.Dispose();
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"Renderer Error: {ex.Message}\n\nTip: Try reducing the number of subdivision levels.",
-                                        "Visualizer Crash", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show($"Renderer Error: {ex.Message}", "Visualizer Crash", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         this.Show();
                     }
                     finally
                     {
-                        // Restart application to prevent DirectX context issues on reuse
                         Application.Restart();
                     }
                 }
-
             }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
         }
     }
