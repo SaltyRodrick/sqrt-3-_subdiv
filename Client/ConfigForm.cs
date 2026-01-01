@@ -46,9 +46,11 @@ namespace Client
         private CheckBox chkShowIntermediate, chkShowSplitStep;
         private ComboBox cbCriteria;
         private TrackBar tbThreshold;
-        private Label lblThresholdValue;
+        private NumericUpDown nudThreshold;
         private Button btnRun;
         private Button btnBatch;
+
+        private bool _isUpdating = false;
 
         /// <summary>
         /// Initializes the form with loaded meshes.
@@ -127,12 +129,14 @@ namespace Client
             pnlAdaptive.Controls.Add(cbCriteria);
 
             // Threshold Controls
-            pnlAdaptive.Controls.Add(new Label() { Text = "Threshold:", Location = new Point(10, 60), AutoSize = true });
-            lblThresholdValue = new Label() { Text = "0.00 %", Location = new Point(270, 60), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) };
-            pnlAdaptive.Controls.Add(lblThresholdValue);
+            pnlAdaptive.Controls.Add(new Label() { Text = "Threshold (%):", Location = new Point(10, 60), AutoSize = true });
+
+            nudThreshold = new NumericUpDown() { Location = new Point(270, 58), Width = 70, DecimalPlaces = 2, Increment = 0.01M };
+            nudThreshold.ValueChanged += (s, e) => SyncNudToTrackBar();
+            pnlAdaptive.Controls.Add(nudThreshold);
 
             tbThreshold = new TrackBar() { Location = new Point(5, 80), Width = 335, Height = 40, TickStyle = TickStyle.None };
-            tbThreshold.Scroll += (s, e) => UpdateThresholdLabel();
+            tbThreshold.Scroll += (s, e) => SyncTrackBarToNud();
             pnlAdaptive.Controls.Add(tbThreshold);
 
             this.Controls.Add(pnlAdaptive);
@@ -184,24 +188,49 @@ namespace Client
         private void UpdateThresholdControls()
         {
             if (!_criteriaSettings.ContainsKey(cbCriteria.SelectedIndex)) return;
+
+            _isUpdating = true;
             CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
 
             tbThreshold.Minimum = cfg.Min;
             tbThreshold.Maximum = cfg.Max;
             tbThreshold.TickFrequency = (cfg.Max - cfg.Min) / 10;
-            tbThreshold.Value = Math.Max(cfg.Min, Math.Min(cfg.Max, cfg.Default));
 
-            UpdateThresholdLabel();
+            int defaultVal = Math.Max(cfg.Min, Math.Min(cfg.Max, cfg.Default));
+            tbThreshold.Value = defaultVal;
+
+            nudThreshold.Minimum = (decimal)(cfg.Min / cfg.Scale);
+            nudThreshold.Maximum = (decimal)(cfg.Max / cfg.Scale);
+            nudThreshold.Value = (decimal)(defaultVal / cfg.Scale);
+
+            _isUpdating = false;
         }
 
-        /// <summary>
-        /// Updates the text label displaying the current threshold value in percentage.
-        /// </summary>
-        private void UpdateThresholdLabel()
+        private void SyncTrackBarToNud()
         {
+            if (_isUpdating) return;
+            _isUpdating = true;
+
             CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
-            double percentage = tbThreshold.Value / cfg.Scale;
-            lblThresholdValue.Text = $"{percentage.ToString(cfg.Format)} %";
+            nudThreshold.Value = (decimal)(tbThreshold.Value / cfg.Scale);
+
+            _isUpdating = false;
+        }
+
+        private void SyncNudToTrackBar()
+        {
+            if (_isUpdating) return;
+            _isUpdating = true;
+
+            CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
+            int tickValue = (int)Math.Round((double)nudThreshold.Value * cfg.Scale);
+
+            if (tickValue < tbThreshold.Minimum) tickValue = tbThreshold.Minimum;
+            if (tickValue > tbThreshold.Maximum) tickValue = tbThreshold.Maximum;
+
+            tbThreshold.Value = tickValue;
+
+            _isUpdating = false;
         }
 
         /// <summary>
@@ -289,7 +318,7 @@ namespace Client
             // Prepare Initial State UI
             string selectedModelName = cbModels.SelectedItem.ToString();
             TriangleMesh meshOriginal = _meshes[selectedModelName].DeepCopy();
-            meshOriginal.DetectSharpFeatures(60); // Change
+            meshOriginal.DetectSharpFeatures(60);
 
             this.Cursor = Cursors.WaitCursor;
             btnRun.Enabled = false;
@@ -303,9 +332,7 @@ namespace Client
             int adpIdx = cbCriteria.SelectedIndex;
             string adpName = cbCriteria.SelectedItem.ToString();
 
-            // --- CRITICAL CHANGE: Calculate Absolute Threshold from Percentage ---
-            CriteriaConfig cfg = _criteriaSettings[adpIdx];
-            double percentage = tbThreshold.Value / cfg.Scale;
+            double percentage = (double)nudThreshold.Value;
             double factor = percentage / 100.0;
 
             // Compute Diagonal
@@ -325,7 +352,7 @@ namespace Client
                     showSplit,
                     adpIdx,
                     adpName,
-                    adpAbsoluteThreshold // Passing converted absolute value
+                    adpAbsoluteThreshold
                 );
             });
 

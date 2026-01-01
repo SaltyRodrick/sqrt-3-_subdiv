@@ -6,10 +6,11 @@ namespace Framework
     /// <summary>
     /// Corner table representation of triangle mesh connectivity.
     /// Provides topological queries (vertex->incident corners, opposite corner lookups, fan traversal, VV).
+    /// Public API (cornerVertex, cornerOpposite, vertexFirstCorner) preserved.
     /// </summary>
     public class CornerTable
     {
-        // --- DATA ---
+        // --- PUBLIC DATA (ke zbytku systému) ---
         /// <summary> Maps corner index -> vertex index (length = 3 * triangleCount).</summary>
         public int[] cornerVertex;
 
@@ -19,9 +20,9 @@ namespace Framework
         /// <summary> For each vertex, stores one incident corner index (or -1 if isolated).</summary>
         public int[] vertexFirstCorner;
 
-        // Internal counters for validation
-        private int triangleCount;
-        private int vertexCount;
+        // --- INTERNAL COUNTERS (more descriptive private names) ---
+        private int _triangleCount;   // number of original triangles in the source mesh
+        private int _vertexCount;     // number of vertices in the source mesh
 
 
 
@@ -32,7 +33,7 @@ namespace Framework
         /// </summary>
         public static long GetEdgeKey(int v1, int v2)
         {
-            return (v1 < v2) ? ((long)v1 << 32) | (uint)v2 : ((long)v2 << 32) | (uint)v1; // unordered pair encoded to unique long
+            return (v1 < v2) ? ((long)v1 << 32) | (uint)v2 : ((long)v2 << 32) | (uint)v1;
         }
 
 
@@ -45,13 +46,14 @@ namespace Framework
         /// <param name="vCount">Total number of vertices in the mesh.</param>
         public CornerTable(Triangle[] triangles, int vCount)
         {
-            this.triangleCount = triangles.Length;
-            this.vertexCount = vCount;
-            Build(triangles); // construct corner arrays and opposites
+            _triangleCount = triangles.Length;
+            _vertexCount = vCount;
+            Build(triangles);
         }
 
         /// <summary>
         /// Creates a corner table from precomputed corner arrays (useful for fast construction).
+        /// Public constructor preserves array shapes expected by other code.
         /// </summary>
         /// <param name="cornerVertex">Corner->vertex mapping (length must be 3 * triangle count).</param>
         /// <param name="cornerOpposite">Corner->opposite mapping (may contain -1 for boundaries).</param>
@@ -60,78 +62,81 @@ namespace Framework
         {
             this.cornerVertex = cornerVertex;
             this.cornerOpposite = cornerOpposite;
-            this.vertexCount = vCount;
-            this.triangleCount = cornerVertex.Length / 3;
+            this._vertexCount = vCount;
+            this._triangleCount = cornerVertex.Length / 3;
 
-            this.vertexFirstCorner = new int[vertexCount];
-            for (int i = 0; i < vertexCount; i++) vertexFirstCorner[i] = -1; // initialize to -1
-            for (int i = 0; i < cornerVertex.Length; i++)
+            this.vertexFirstCorner = new int[_vertexCount];
+            for (int i = 0; i < _vertexCount; i++) vertexFirstCorner[i] = -1; // Init to -1
+            for (int cornerIdx = 0; cornerIdx < cornerVertex.Length; cornerIdx++)
             {
-                vertexFirstCorner[cornerVertex[i]] = i; // record one corner incident to each vertex
+                vertexFirstCorner[cornerVertex[cornerIdx]] = cornerIdx; // Record one corner incident to each vertex (may be overwritten multiple times)
             }
         }
 
         /// <summary>
         /// Populates cornerVertex, cornerOpposite and vertexFirstCorner arrays from triangle list.
-        /// The method pairs directed edges via a temporary dictionary to discover opposite corners;
-        /// entries remaining in the dictionary after processing indicate boundary directed edges.
+        /// Uses a temporary dictionary to pair directed edges and detect boundaries.
         /// </summary>
         /// <param name="triangles">Array of triangles to build topology from (length = triangleCount).</param>
         private void Build(Triangle[] triangles)
         {
-            cornerVertex = new int[3 * triangleCount];
-            cornerOpposite = new int[3 * triangleCount];
-            vertexFirstCorner = new int[vertexCount];
+            cornerVertex = new int[3 * _triangleCount];
+            cornerOpposite = new int[3 * _triangleCount];
+            vertexFirstCorner = new int[_vertexCount];
 
-            for (int i = 0; i < vertexCount; i++) vertexFirstCorner[i] = -1; // init
-            for (int i = 0; i < cornerOpposite.Length; i++) cornerOpposite[i] = -1; // init
+            for (int i = 0; i < _vertexCount; i++) vertexFirstCorner[i] = -1; // Init vertex to corner mapping
+            for (int i = 0; i < cornerOpposite.Length; i++) cornerOpposite[i] = -1; // Init default no-opposite on boundary
 
-            Dictionary<long, int> dict = new Dictionary<long, int>(); // map directed edge key -> corner
+            Dictionary<long, int> directedEdgeToCorner = new Dictionary<long, int>(); // Map from directed-edge key -> corner index (store directed edges until mate appears)
 
-            for (int tId = 0; tId < triangleCount; tId++)
+            for (int triIndex = 0; triIndex < _triangleCount; triIndex++)
             {
-                Triangle t = triangles[tId];
+                Triangle tri = triangles[triIndex];
 
-                cornerVertex[tId * 3 + 0] = t.V1; // corner 0 -> triangle.v1
-                cornerVertex[tId * 3 + 1] = t.V2; // corner 1 -> triangle.v2
-                cornerVertex[tId * 3 + 2] = t.V3; // corner 2 -> triangle.v3
+                int corner0 = triIndex * 3 + 0;
+                int corner1 = triIndex * 3 + 1;
+                int corner2 = triIndex * 3 + 2;
 
-                vertexFirstCorner[t.V1] = tId * 3 + 0;
-                vertexFirstCorner[t.V2] = tId * 3 + 1;
-                vertexFirstCorner[t.V3] = tId * 3 + 2;
+                // Assign corner -> vertex
+                cornerVertex[corner0] = tri.V1; // corner 0 -> triangle.v1
+                cornerVertex[corner1] = tri.V2; // corner 1 -> triangle.v2
+                cornerVertex[corner2] = tri.V3; // corner 2 -> triangle.v3
 
-                int c1 = tId * 3 + 0;
-                int c2 = tId * 3 + 1;
-                int c3 = tId * 3 + 2;
+                // Record one incident corner for each triangle vertex (used as start corner for fan traversals)
+                vertexFirstCorner[tri.V1] = corner0;
+                vertexFirstCorner[tri.V2] = corner1;
+                vertexFirstCorner[tri.V3] = corner2;
 
-                AddCornerToDictEdge(t.V2, t.V3, c1, dict); // edge (v2,v3) opposite corner is c1
-                AddCornerToDictEdge(t.V3, t.V1, c2, dict); // edge (v3,v1) opposite corner is c2
-                AddCornerToDictEdge(t.V1, t.V2, c3, dict); // edge (v1,v2) opposite corner is c3
+                // Each corner is opposite the edge formed by the other two vertices
+                AddCornerToDictEdge(tri.V2, tri.V3, corner0, directedEdgeToCorner); // Edge (v2->v3) opposite corner0
+                AddCornerToDictEdge(tri.V3, tri.V1, corner1, directedEdgeToCorner); // Edge (v3->v1) opposite corner1
+                AddCornerToDictEdge(tri.V1, tri.V2, corner2, directedEdgeToCorner); // Edge (v1->v2) opposite corner2
             }
         }
 
         /// <summary>
-        /// Attempts to pair a directed edge (vStart->vEnd) with its opposite.
+        /// Attempts to pair a directed edge (vStart->vEnd) with its opposite directed edge (vEnd->vStart).
+        /// If mate found, set both cornerOpposite entries. Otherwise store this directed edge for future pairing.
         /// </summary>
         /// <param name="vStart">Source vertex of directed edge.</param>
         /// <param name="vEnd">Destination vertex of directed edge.</param>
-        /// <param name="pos">Corner index associated with this directed edge (opposite corner candidate).</param>
-        /// <param name="dict">Temporary map from directed-edge-key -> corner index used for pairing.</param>
-        private void AddCornerToDictEdge(int vStart, int vEnd, int pos, Dictionary<long, int> dict)
+        /// <param name="cornerIndex">Corner index associated with this directed edge (opposite corner candidate).</param>
+        /// <param name="directedEdgeToCorner">Temporary map from directed-edge-key -> corner index used for pairing.</param>
+        private void AddCornerToDictEdge(int vStart, int vEnd, int cornerIndex, Dictionary<long, int> directedEdgeToCorner)
         {
-            long oppositeEdgeKey = ((long)vEnd << 32) | (uint)vStart; // key for the reverse directed edge
+            long reverseEdgeKey = ((long)vEnd << 32) | (uint)vStart; // Create key for reverse directed edge (vEnd -> vStart)
 
-            if (dict.ContainsKey(oppositeEdgeKey))
+            if (directedEdgeToCorner.ContainsKey(reverseEdgeKey))
             {
-                int otherCorner = dict[oppositeEdgeKey]; // found mate corner -> set opposites
-                cornerOpposite[pos] = otherCorner;
-                cornerOpposite[otherCorner] = pos;
-                dict.Remove(oppositeEdgeKey); // paired, remove entry
+                int oppositeCorner = directedEdgeToCorner[reverseEdgeKey]; // Found mate corner -> set opposites
+                cornerOpposite[cornerIndex] = oppositeCorner;
+                cornerOpposite[oppositeCorner] = cornerIndex;
+                directedEdgeToCorner.Remove(reverseEdgeKey); // Paired, remove entry
             }
             else
             {
-                long myEdgeKey = ((long)vStart << 32) | (uint)vEnd; // key for this directed edge
-                if (!dict.ContainsKey(myEdgeKey)) dict.Add(myEdgeKey, pos); // store corner for future mate
+                long myEdgeKey = ((long)vStart << 32) | (uint)vEnd;
+                if (!directedEdgeToCorner.ContainsKey(myEdgeKey)) directedEdgeToCorner.Add(myEdgeKey, cornerIndex); // Store this directed edge (vStart->vEnd) for later pairing
             }
         }
 
@@ -140,7 +145,8 @@ namespace Framework
         // --- TOPOLOGICAL QUERIES (use MeshAnalysis helpers for corner navigation) ---
 
         /// <summary>
-        /// Rotates around a vertex starting from a corner until a boundary or full loop is reached.
+        /// Rotates around a vertex (fan swing) starting from a corner until a boundary or full loop is reached.
+        /// Returns the corner at the boundary or the original startCorner if the fan closes.
         /// </summary>
         /// <param name="startCorner">Corner index to start the fan swing from.</param>
         /// <param name="clockwise">If true, rotate clockwise; otherwise counter-clockwise.</param>
@@ -148,44 +154,39 @@ namespace Framework
         /// <returns>Corner index at the boundary or the original startCorner if fan closes.</returns>
         public int SwingFan(int startCorner, bool clockwise, out bool hitBoundary)
         {
-            int currCorner = startCorner;
+            int currentCorner = startCorner;
             while (true)
             {
-                // 1. Roh odpovídající hraně, kterou chceme překročit
-                // CW: Prev, CCW: Next (Toto bylo správně)
-                int edgeCorner = clockwise ? MeshAnalysis.PrevCorner(currCorner) : MeshAnalysis.NextCorner(currCorner);
+                // choose which adjacent corner corresponds to the edge we cross:
+                // if clockwise swing, we cross PrevCorner(current); otherwise NextCorner(current)
+                int edgeCornerToCross = clockwise ? MeshAnalysis.PrevCorner(currentCorner) : MeshAnalysis.NextCorner(currentCorner);
 
-                // 2. Najdeme protější roh v sousedním trojúhelníku
-                int oppCorner = cornerOpposite[edgeCorner];
+                // look up the opposite corner across that edge
+                int oppositeCorner = cornerOpposite[edgeCornerToCross];
 
-                // Pokud tam soused není, narazili jsme na hranici
-                if (oppCorner == -1)
+                // if no opposite, we hit an open boundary
+                if (oppositeCorner == -1)
                 {
                     hitBoundary = true;
-                    return currCorner;
+                    return currentCorner;
                 }
 
-                // Pokud jsme se vrátili na začátek, fan je uzavřený
-                // (Kontrola cyklu - stačí porovnat s původním startCorner, ale musíme nejdřív updatovat pivot)
+                // compute the corner in the neighbor triangle that corresponds to the same pivot vertex
+                // rule: when crossing an edge, the pivot is at PrevCorner(opposite) for clockwise,
+                //       and at NextCorner(opposite) for counter-clockwise.
+                int nextCornerOnPivot = clockwise ? MeshAnalysis.PrevCorner(oppositeCorner) : MeshAnalysis.NextCorner(oppositeCorner);
 
-                // 3. POSUN NA PŮVODNÍ VRCHOL V SOUSEDNÍM TROJÚHELNÍKU (ZDE BYLA CHYBA)
-                // Když překročíme hranu, musíme na novém trojúhelníku najít roh, který sdílí NÁŠ vrchol (pivot).
-                // Pravidlo pro orientaci (0-1-2) je:
-                // CW (po směru) -> v sousedovi je pivot na PrevCorner(opp)
-                // CCW (proti směru) -> v sousedovi je pivot na NextCorner(opp)
-
-                int nextCornerOnPivot = clockwise ? MeshAnalysis.PrevCorner(oppCorner) : MeshAnalysis.NextCorner(oppCorner);
-
-                // Kontrola uzavření smyčky
+                // if we returned to the start corner, the fan is closed (no boundary)
                 if (nextCornerOnPivot == startCorner)
                 {
                     hitBoundary = false;
                     return startCorner;
                 }
 
-                currCorner = nextCornerOnPivot; // Pokračujeme v rotaci
+                currentCorner = nextCornerOnPivot; // continue swinging around the pivot vertex
             }
         }
+
 
         /// <summary>
         /// If vertex is on boundary returns the two adjacent boundary neighbour vertex indices {left, right}.
@@ -198,14 +199,20 @@ namespace Framework
             int startCorner = vertexFirstCorner[vertexId];
             if (startCorner == -1) return null; // isolated vertex
 
-            int leftLimit = SwingFan(startCorner, true, out bool hitLeft); // swing clockwise to find left boundary corner
-            if (!hitLeft) return null; // interior vertex -> no boundary neighbours
+            // Swing CW to find left-most boundary corner (if any)
+            int leftBoundaryCorner = SwingFan(startCorner, true, out bool hitLeftBoundary);
+            if (!hitLeftBoundary) return null; // interior vertex -> no boundary neighbours
 
-            int rightLimit = SwingFan(leftLimit, false, out bool hitRight); // swing counter-clockwise from left limit
-            if (!hitRight) return null; // check against full loop
+            // From left boundary corner, swing CCW to find the right boundary corner
+            int rightBoundaryCorner = SwingFan(leftBoundaryCorner, false, out bool hitRightBoundary);
+            if (!hitRightBoundary) return null; // safety: should not happen if left was boundary
 
-            return new int[] { cornerVertex[MeshAnalysis.NextCorner(leftLimit)], cornerVertex[MeshAnalysis.PrevCorner(rightLimit)] };
+            // Return adjacent vertex indices - next of leftCorner (vertex after left along fan), prev of rightCorner
+            int leftNeighbourVertex = cornerVertex[MeshAnalysis.NextCorner(leftBoundaryCorner)];
+            int rightNeighbourVertex = cornerVertex[MeshAnalysis.PrevCorner(rightBoundaryCorner)];
+            return new int[] { leftNeighbourVertex, rightNeighbourVertex };
         }
+
 
         /// <summary>
         /// Returns the list of vertex indices that are 1-ring neighbours of the given vertex.
@@ -214,48 +221,65 @@ namespace Framework
         /// </summary>
         /// <param name="vertexId">Vertex index whose neighbours are requested.</param>
         /// <returns>Array of neighbouring vertex indices (may be empty for isolated vertex).</returns>
-        /// <summary>
-        /// Returns the list of vertex indices that are 1-ring neighbours of the given vertex.
-        /// The ordering is counter-clockwise around the vertex; for boundary vertices the ordering
-        /// starts at the boundary and continues inward.
-        /// </summary>
         public int[] VVIncidence(int vertexId)
         {
             int startCorner = vertexFirstCorner[vertexId];
-            if (startCorner == -1) return new int[0]; // no incident corners -> empty neighbour set
+            if (startCorner == -1) return new int[0];
 
-            // 1. Najdeme začátek vějíře (pokud je na hranici, swingneme po směru hodin, kam až to jde)
-            int fanStartCorner = SwingFan(startCorner, true, out bool isBoundary);
-
-            List<int> neighbours = new List<int>();
+            int fanStartCorner = SwingFan(startCorner, true, out bool isBoundaryVertex); // Find the fan start, swing CW to the boundary (or leave as is if interior)
+            List<int> neighbourList = new List<int>();
             int currCorner = fanStartCorner;
-
-            // 2. Pokud jsme na hranici, první soused je ten "vlevo" (proti směru hodin od hrany, kde jsme narazili)
-            if (isBoundary)
+            if (isBoundaryVertex) // If vertex is on boundary, add the 'left' neighbour (the prev corner's vertex) first
             {
-                neighbours.Add(cornerVertex[MeshAnalysis.PrevCorner(currCorner)]); 
+                neighbourList.Add(cornerVertex[MeshAnalysis.PrevCorner(currCorner)]);
             }
 
-            int loopStart = currCorner;
+            int loopStartCorner = currCorner;
             do
             {
-                // 3. Přidáme souseda spojeného hranou "Next"
-                neighbours.Add(cornerVertex[MeshAnalysis.NextCorner(currCorner)]);
+                // Add the neighbouring vertex reached by the Next corner along the fan
+                neighbourList.Add(cornerVertex[MeshAnalysis.NextCorner(currCorner)]);
 
-                // 4. Přechod do dalšího trojúhelníku (CCW - proti směru hodin)
-                int nextCorner = MeshAnalysis.NextCorner(currCorner);
-                int oppCorner = cornerOpposite[nextCorner];
+                // Move to the next triangle across the Next edge in CCW direction
+                int nextEdgeCorner = MeshAnalysis.NextCorner(currCorner);
+                int oppositeAcrossNext = cornerOpposite[nextEdgeCorner];
 
-                if (oppCorner == -1) break; // Narazili jsme na hranici -> konec
+                if (oppositeAcrossNext == -1) break; // hit boundary -> done
 
-                // --- OPRAVA ZDE ---
-                // Původně: currCorner = oppCorner; (CHYBA: skok na protější vrchol)
-                // Správně: Musíme zůstat na našem 'vertexId'.
-                // V sousedním trojúhelníku je náš vrchol na pozici NextCorner(oppCorner),
-                // protože přecházíme hranu v CCW směru.
-                currCorner = MeshAnalysis.NextCorner(oppCorner);
+                // When traversing into adjacent triangle must remain on the same pivot vertex
+                // In the neighbor triangle the pivot vertex is located at NextCorner(oppositeAcrossNext)
+                currCorner = MeshAnalysis.NextCorner(oppositeAcrossNext);
 
-            } while (currCorner != loopStart);
+            } while (currCorner != loopStartCorner);
+
+            return neighbourList.ToArray();
+        }
+
+        /// <summary>
+        /// Returns indices of triangles adjacent to the given triangle.
+        /// A triangle can have at most 3 neighbours. Boundary edges result in fewer neighbours.
+        /// </summary>
+        /// <param name="triangleId">The index of the triangle.</param>
+        /// <returns>Array of adjacent triangle indices.</returns>
+        public int[] GetTriangleNeighbours(int triangleId)
+        {
+            List<int> neighbours = new List<int>(3);
+
+            // The three corners of the triangle are 3*t, 3*t+1, 3*t+2
+            int baseCorner = triangleId * 3;
+
+            for (int i = 0; i < 3; i++)
+            {
+                int currentCorner = baseCorner + i;
+                int oppositeCorner = cornerOpposite[currentCorner];
+
+                // If oppositeCorner is not -1, there is a neighbour across this edge
+                if (oppositeCorner != -1)
+                {
+                    // Calculate triangle index from corner index: triIndex = cornerIndex / 3
+                    neighbours.Add(oppositeCorner / 3);
+                }
+            }
 
             return neighbours.ToArray();
         }

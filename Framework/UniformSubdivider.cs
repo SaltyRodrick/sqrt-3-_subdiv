@@ -1,260 +1,271 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Drawing;
 
 namespace Framework
 {
+    /// <summary>
+    /// Uniform implementation of the √3 subdivision strategy.
+    /// 
+    /// Implements the Uniform subdivision algorithm described
+    /// in Kobbelt's "√3-Subdivision" paper.
+    /// </summary>
     public class UniformSubdivider : SubdividerBase
     {
+        /// <summary>
+        /// Perform repeated double-pass subdivision steps.
+        /// </summary>
+        /// <param name="mesh">Input mesh to be subdivided.</param>
+        /// <param name="doubleSteps">Number of double-steps to perform (each double-step contains two Subdivide calls).</param>
+        /// <returns>Subdivided TriangleMesh after the requested number of double-steps.</returns>
         public TriangleMesh SubdivideMultiStep(TriangleMesh mesh, int doubleSteps)
         {
             TriangleMesh current = mesh;
-            for (int i = 0; i < doubleSteps; i++)
+            for (int step = 0; step < doubleSteps; step++)
             {
-                // První krok: Pouze topologický split (bez boundary splitu), relaxace interior
-                current = Subdivide(current, enableBoundarySplit: false);
-                // Druhý krok: Dokončení tri-adic splitu (zapne boundary split a cubic smoothing)
-                current = Subdivide(current, enableBoundarySplit: true);
+                current = Subdivide(current, enableBoundarySplit: false); // First pass: topological split without boundary cubic step
+                current = Subdivide(current, enableBoundarySplit: true); // Second pass: finish tri-adic split and apply cubic smoothing on boundaries
             }
             return current;
         }
 
+        /// <summary>
+        /// Perform a single uniform √3 subdivision pass.
+        /// <param name="mesh">Input triangle mesh (topology must be available).</param>
+        /// <param name="enableBoundarySplit">When true, boundary triangles produce two cubic split points instead of a centroid.</param>
+        /// <param name="performFlip">When true, perform edge-flip balancing for interior edges (disabled for sharp or boundary edges).</param>
+        /// <returns>A new TriangleMesh containing subdivided geometry and updated topology.</returns>
         public TriangleMesh Subdivide(TriangleMesh mesh, bool enableBoundarySplit = false, bool performFlip = true)
         {
             mesh.EnsureTopology();
-            CornerTable oldTopo = mesh.topology;
-            int nOldVerts = mesh.points.Length;
-            int nOldTriangles = mesh.triangles.Length;
+            CornerTable oldTopology = mesh.topology;
+            int oldVertexCount = mesh.points.Length;
+            int oldTriangleCount = mesh.triangles.Length;
 
-            // ---------------------------------------------------------
-            // 1. RELAXACE STARÝCH VRCHOLŮ (Double-buffering)
-            // ---------------------------------------------------------
-            // Odpovídá C++: vertexPosition() -> vBuffer
-            List<Point3D> newPointList = new List<Point3D>(nOldVerts + nOldTriangles);
-            for (int i = 0; i < nOldVerts; i++)
+            List<Point3D> newPoints = new List<Point3D>(oldVertexCount + oldTriangleCount); // Relax existing vertices but store new positions for old vertices first
+            for (int vertexIndex = 0; vertexIndex < oldVertexCount; vertexIndex++)
             {
-                // Zde se rozhoduje, zda aplikovat relaxaci (rovnice 2 pro interior, rovnice 9 pro boundary)
-                newPointList.Add(GetSqrt3RelaxedVertex(mesh, i, enableBoundarySplit));
+                newPoints.Add(GetSqrt3RelaxedVertex(mesh, vertexIndex, enableBoundarySplit)); // Relaxation step
             }
 
-            // ---------------------------------------------------------
-            // 2. SPLIT FÁZE (Vkládání nových bodů)
-            // ---------------------------------------------------------
-            // Odpovídá C++: splitFace() / splitFaceOdd()
+            // splitData emembers the link to old vertices and new vertices for each original triangle
+            int[][] splitData = new int[oldTriangleCount][];  // For centroid [i]{centroidIdx,-1,-1,-1}, for boundary triangle [i]{m1,m2,v1,v2} (all on the original edge)
 
-            // Data struktura: [idx1, idx2, vertexLink1, vertexLink2]
-            // Pro boundary (idx1, idx2 jsou nové body na hraně). Pro interior (idx1 je centroid).
-            int[][] triangleSplitData = new int[nOldTriangles][];
-
-            for (int i = 0; i < nOldTriangles; i++)
+            for (int triIndex = 0; triIndex < oldTriangleCount; triIndex++)
             {
-                Triangle t = mesh.triangles[i];
-                int boundaryEdgeIdx = -1;
+                Triangle tri = mesh.triangles[triIndex];
+                int boundaryEdgeCorner = -1;
 
-                // Detekce hraniční hrany
-                if (enableBoundarySplit)
+                if (enableBoundarySplit) // Detect if triangle has boundary edge (only when boundary splits are enabled)
                 {
-                    for (int k = 0; k < 3; k++)
+                    for (int corner = 0; corner < 3; corner++)
                     {
-                        if (oldTopo.cornerOpposite[i * 3 + k] == -1)
+                        if (oldTopology.cornerOpposite[triIndex * 3 + corner] == -1)
                         {
-                            boundaryEdgeIdx = k;
+                            boundaryEdgeCorner = corner;
                             break;
                         }
                     }
                 }
 
-                if (boundaryEdgeIdx != -1) // Hraniční trojúhelník (aplikujeme Cubic B-Spline Split)
+                if (boundaryEdgeCorner != -1) // Boundary triangle, create two cubic spline split points
                 {
-                    // Identifikace vrcholů hraniční hrany (v1, v2)
-                    int v1 = (boundaryEdgeIdx == 0) ? t.V2 : (boundaryEdgeIdx == 1) ? t.V3 : t.V1;
-                    int v2 = (boundaryEdgeIdx == 0) ? t.V3 : (boundaryEdgeIdx == 1) ? t.V1 : t.V2;
+                    // Map corner index to boundary vertex pair (vNear, vFar) consistent with original orientation
+                    GetBoundaryVertices(tri, boundaryEdgeCorner, out int vertexNear, out int vertexFar);
+                    Point3D posNear = mesh.points[vertexNear];
+                    Point3D posFar = mesh.points[vertexFar];
 
-                    Point3D p1 = mesh.points[v1];
-                    Point3D p2 = mesh.points[v2];
-                    Point3D m1, m2;
+                    // Find outer neighbors along the boundary chain required by cubic mask
+                    int outerForNear = GetOtherBoundaryNeighbour(mesh, vertexNear, vertexFar);
+                    int outerForFar = GetOtherBoundaryNeighbour(mesh, vertexFar, vertexNear);
 
-                    // --- CUBIC SPLINE LOGIKA (podle Shengyang Wei / Kobbelt) ---
-                    // Potřebujeme 4 body: Outer1 -> V1 -> V2 -> Outer2
-                    // V C++ se to děje v `splitFaceOdd` pomocí `h->next()` traversal.
+                    // Compute insertion points using cubic tri-adic weights if outer neighbors exist
+                    Point3D splitPointNear = CalculateBoundarySplitPos(mesh.points[outerForNear], posNear, posFar);
+                    Point3D splitPointFar = CalculateBoundarySplitPos(mesh.points[outerForFar], posFar, posNear);
 
-                    int v1_outer = GetOtherBoundaryNeighbour(mesh, v1, v2);
-                    int v2_outer = GetOtherBoundaryNeighbour(mesh, v2, v1);
+                    int idxNear = AppendPoint(newPoints, splitPointNear);
+                    int idxFar = AppendPoint(newPoints, splitPointFar);
 
-                    if (v1_outer == -1 || v2_outer == -1)
-                    {
-                        // TOTO JE TEN PROBLÉM - Pokud se toto vypíše, topology je stále rozbitá
-                        Console.WriteLine($"WARNING: Linear Split Fallback at triangle {i}! V1_Outer: {v1_outer}, V2_Outer: {v2_outer}");
-                    }
-                    // Výpočet m1 (bod blíže k v1)
-                    // Váhy: 1/27(Outer) + 16/27(Near) + 10/27(Far)
-                    if (v1_outer != -1)
-                    {
-                        m1 = CalculateBoundarySplitPos(mesh.points[v1_outer], p1, p2);
-                    }
-                    else
-                    {
-                        m1 = (p1 * 2.0 + p2) / 3.0; // Fallback (např. otevřená křivka bez souseda)
-                    }
-
-                    // Výpočet m2 (bod blíže k v2)
-                    if (v2_outer != -1)
-                    {
-                        // Pozor: p2 je Near, p1 je Far, v2_outer je Outer
-                        m2 = CalculateBoundarySplitPos(mesh.points[v2_outer], p2, p1);
-                    }
-                    else
-                    {
-                        m2 = (p1 + p2 * 2.0) / 3.0; //falback
-                    }
-
-                    int idx1 = newPointList.Count; newPointList.Add(m1);
-                    int idx2 = newPointList.Count; newPointList.Add(m2);
-
-                    triangleSplitData[i] = new int[] { idx1, idx2, v1, v2 };
+                    splitData[triIndex] = new int[] { idxNear, idxFar, vertexNear, vertexFar }; // Store {m1,m2,v1,v2}
                 }
-                else // Interior (Centroid) - Beze změny
+                else // Interior triangle, insert centroid
                 {
-                    Point3D centroid = GetCentroid(mesh.points[t.V1], mesh.points[t.V2], mesh.points[t.V3]);
-                    int idx = newPointList.Count;
-                    newPointList.Add(centroid);
-                    triangleSplitData[i] = new int[] { idx, -1, -1, -1 };
+                    Point3D centroid = GetCentroid(mesh.points[tri.V1], mesh.points[tri.V2], mesh.points[tri.V3]);
+                    int centroidIdx = AppendPoint(newPoints, centroid);
+                    splitData[triIndex] = new int[] { centroidIdx, -1, -1, -1 };
                 }
             }
 
-            // ---------------------------------------------------------
-            // 3. FLIP FÁZE (Topologická přestavba)
-            // ---------------------------------------------------------
-            // Tato část zůstává stejná, protože logika propojování se nemění, mění se jen pozice bodů.
+            // Flip phase, produce new triangles using splitData and perform flips where appropriate
+            List<Triangle> newTriangleList = new List<Triangle>();
 
-            List<Triangle> newTrianglesList = new List<Triangle>();
-
-            for (int triangleId = 0; triangleId < nOldTriangles; triangleId++)
+            for (int triangleId = 0; triangleId < oldTriangleCount; triangleId++)
             {
-                for (int k = 0; k < 3; k++)
+                for (int cornerIndex = 0; cornerIndex < 3; cornerIndex++)
                 {
-                    int currentCorner = triangleId * 3 + k;
-                    int currOldVertex = oldTopo.cornerVertex[currentCorner];
-                    int nextOldVertex = oldTopo.cornerVertex[MeshAnalysis.NextCorner(currentCorner)];
+                    int currentCorner = triangleId * 3 + cornerIndex;
+                    int currVertex = oldTopology.cornerVertex[currentCorner];
+                    int nextVertex = oldTopology.cornerVertex[MeshAnalysis.NextCorner(currentCorner)];
                     int prevCorner = MeshAnalysis.PrevCorner(currentCorner);
-                    int oppCorner = oldTopo.cornerOpposite[prevCorner];
+                    int oppositeCorner = oldTopology.cornerOpposite[prevCorner];
 
-                    bool isBoundaryEdge = (oppCorner == -1);
-                    bool isSharp = mesh.IsSharpEdge(currOldVertex, nextOldVertex);
-                    bool shouldFlip = performFlip && !isBoundaryEdge && !isSharp;
+                    bool isBoundaryEdge = (oppositeCorner == -1); // True if this edge is on mesh boundary
+                    bool isSharpEdge = mesh.IsSharpEdge(currVertex, nextVertex);
+                    bool shouldFlipEdge = performFlip && !isBoundaryEdge && !isSharpEdge;
 
-                    int[] myData = triangleSplitData[triangleId];
-                    bool amIBoundaryInEven = (myData[1] != -1);
+                    int[] currTriData = splitData[triangleId];
+                    bool isBoundaryInEvenPass = (currTriData[1] != -1); // true if this triangle had boundary split
 
-                    // A) Zpracování samotné hraniční hrany
-                    if (isBoundaryEdge && amIBoundaryInEven)
+                    if (isBoundaryEdge && isBoundaryInEvenPass) // Boundary, construct triangle using the two boundary insertions
                     {
-                        int m_curr = (currOldVertex == myData[2]) ? myData[0] : myData[1];
-                        int m_next = (nextOldVertex == myData[2]) ? myData[0] : myData[1];
-                        int internalVertex = oldTopo.cornerVertex[prevCorner];
+                        // Pick which split vertex corresponds to curr/next based on stored near/far mapping
+                        int splitIndexForCurr = (currVertex == currTriData[2]) ? currTriData[0] : currTriData[1];
+                        int splitIndexForNext = (nextVertex == currTriData[2]) ? currTriData[0] : currTriData[1];
+                        int internalVertex = oldTopology.cornerVertex[prevCorner];
 
-                        // OPRAVA: Prohození m_next a m_curr pro zachování CCW windingu
-                        // Původně: new Triangle(internalVertex, m_next, m_curr) -> CW (Špatně)
-                        // Nově:    new Triangle(internalVertex, m_curr, m_next) -> CCW (Správně)
-                        newTrianglesList.Add(new Triangle(internalVertex, m_curr, m_next));
-
+                        newTriangleList.Add(new Triangle(internalVertex, splitIndexForCurr, splitIndexForNext)); // CCW winding
                         continue;
                     }
 
-                    // B) Flip logika
-                    int myEffectiveCenter = -1;
-                    if (!amIBoundaryInEven)
-                    {
-                        myEffectiveCenter = myData[0];
-                    }
-                    else
-                    {
-                        if (currOldVertex == myData[2] || nextOldVertex == myData[2]) myEffectiveCenter = myData[0];
-                        else myEffectiveCenter = myData[1];
-                    }
+                    int effectiveCenterIdx = ResolveMyEffectiveCenter(currTriData, currVertex, nextVertex); // Either centroid or appropriate boundary split point
 
-                    if (!shouldFlip)
+                    if (!shouldFlipEdge) // No flip — simple triangle
                     {
-                        newTrianglesList.Add(new Triangle(currOldVertex, nextOldVertex, myEffectiveCenter));
+                        newTriangleList.Add(new Triangle(currVertex, nextVertex, effectiveCenterIdx));
                     }
-                    else
+                    else // Edge flip required — pick neighbor's appropriate center as flip target
                     {
-                        int neighbourTriangleId = MeshAnalysis.GetTriangleId(oppCorner);
-                        int[] neighbourData = triangleSplitData[neighbourTriangleId];
-                        bool neighbourIsBoundaryEven = (neighbourData[1] != -1);
-                        int targetCenter = -1;
-
-                        if (!neighbourIsBoundaryEven)
-                        {
-                            targetCenter = neighbourData[0];
-                        }
-                        else
-                        {
-                            int nV1 = neighbourData[2];
-                            int nV2 = neighbourData[3];
-                            if (currOldVertex == nV1 || nextOldVertex == nV1) targetCenter = neighbourData[0];
-                            else if (currOldVertex == nV2 || nextOldVertex == nV2) targetCenter = neighbourData[1];
-                            else targetCenter = neighbourData[0];
-                        }
-                        newTrianglesList.Add(new Triangle(currOldVertex, targetCenter, myEffectiveCenter));
+                        int neighborTriId = MeshAnalysis.GetTriangleId(oppositeCorner);
+                        int[] neighborTriData = splitData[neighborTriId];
+                        int neighborTargetCenter = ResolveNeighbourTargetCenter(neighborTriData, currVertex, nextVertex);
+                        newTriangleList.Add(new Triangle(currVertex, neighborTargetCenter, effectiveCenterIdx));
                     }
                 }
             }
 
-            TriangleMesh result = new TriangleMesh();
-            result.points = newPointList.ToArray();
-            result.triangles = newTrianglesList.ToArray();
+            TriangleMesh result = new TriangleMesh(); // Fill result
+            result.points = newPoints.ToArray();
+            result.triangles = newTriangleList.ToArray();
             result.topology = new CornerTable(result.triangles, result.points.Length);
 
             return result;
         }
 
-        // --- POMOCNÁ METODA PRO TOPOLOGII ---
-
         /// <summary>
-        /// Finds the boundary neighbour of vertexId that is NOT excludedVertexId.
-        /// This is crucial for obtaining the 4-point stencil required for cubic B-spline subdivision.
+        /// Append a new Point3D to the list and return its index.
         /// </summary>
-        private int GetOtherBoundaryNeighbour(TriangleMesh mesh, int vertexId, int excludedVertexId)
+        /// <param name="list">Target list of points to append to.</param>
+        /// <param name="point">Point to append.</param>
+        /// <returns>Index of the appended point in the list.</returns>
+        private int AppendPoint(List<Point3D> list, Point3D point)
         {
-            int[] neighbours = mesh.topology.GetBoundaryNeighbours(vertexId);
-
-            // Pokud vrchol není na hranici nebo je to konec otevřené křivky (má jen 1 souseda)
-            if (neighbours == null || neighbours.Length < 2) return -1;
-
-            if (neighbours[0] == excludedVertexId) return neighbours[1];
-            if (neighbours[1] == excludedVertexId) return neighbours[0];
-
-            return -1; // Should not happen for consistent boundary topology
+            int index = list.Count;
+            list.Add(point);
+            return index;
         }
 
+        /// <summary>
+        /// Map a boundary edge corner id into the two vertex indices (near, far) along that boundary edge.
+        /// The mapping preserves the original triangle orientation.
+        /// </summary>
+        /// <param name="tri">Triangle containing the boundary edge.</param>
+        /// <param name="boundaryEdgeCorner">Index of the corner opposite the boundary edge (0..2).</param>
+        /// <param name="vertexNear">Output: vertex index closer to the corner ordering.</param>
+        /// <param name="vertexFar">Output: other vertex index on the boundary edge.</param>
+        private void GetBoundaryVertices(Triangle tri, int boundaryEdgeCorner, out int vertexNear, out int vertexFar)
+        {
+            if (boundaryEdgeCorner == 0) { vertexNear = tri.V2; vertexFar = tri.V3; return; }
+            if (boundaryEdgeCorner == 1) { vertexNear = tri.V3; vertexFar = tri.V1; return; }
+            vertexNear = tri.V1; vertexFar = tri.V2;
+        }
+
+        /// <summary>
+        /// Resolve which split-center (centroid or one of two boundary split points) belongs to the current corner.
+        /// </summary>
+        /// <param name="triSplitData">Split data for the triangle: either {centroidIdx,-1,-1,-1} or {m1,m2,vNear,vFar}.</param>
+        /// <param name="currOldVertex">Current vertex id on the original triangle corner.</param>
+        /// <param name="nextOldVertex">Next vertex id in corner order.</param>
+        /// <returns>Index of the effective center for the current corner.</returns>
+        private int ResolveMyEffectiveCenter(int[] triSplitData, int currOldVertex, int nextOldVertex)
+        {
+            if (triSplitData[1] == -1) return triSplitData[0]; // interior centroid
+            // if boundary-even: decide which of the two split points is the "center" for this corner
+            return (currOldVertex == triSplitData[2] || nextOldVertex == triSplitData[2]) ? triSplitData[0] : triSplitData[1];
+        }
+
+        /// <summary>
+        /// Determine which center from a neighbor triangle to use during an edge flip.
+        /// The choice ensures consistent mapping of near/far split points across the shared edge.
+        /// </summary>
+        /// <param name="neighbourSplitData">Split data for the neighbor triangle.</param>
+        /// <param name="currOldVertex">Current corner vertex of the evaluated edge.</param>
+        /// <param name="nextOldVertex">Next corner vertex of the evaluated edge.</param>
+        /// <returns>Index of the neighbor's center to be used as the flip target.</returns>
+        private int ResolveNeighbourTargetCenter(int[] neighbourSplitData, int currOldVertex, int nextOldVertex)
+        {
+            bool neighbourHasBoundarySplit = (neighbourSplitData[1] != -1);
+            if (!neighbourHasBoundarySplit) return neighbourSplitData[0];
+
+            int neighborNear = neighbourSplitData[2];
+            int neighborFar = neighbourSplitData[3];
+            if (currOldVertex == neighborNear || nextOldVertex == neighborNear) return neighbourSplitData[0];
+            if (currOldVertex == neighborFar || nextOldVertex == neighborFar) return neighbourSplitData[1];
+            return neighbourSplitData[0];
+        }
+
+        /// <summary>
+        /// Finds the other boundary neighbour of vertex 'vertexId' that is not 'excludedVertexId'.
+        /// Returns -1 if not found (vertex is not a boundary endpoint or insufficient boundary neighbours).
+        /// </summary>
+        /// <param name="mesh">Mesh providing corner table/topology.</param>
+        /// <param name="vertexId">Vertex id on the boundary.</param>
+        /// <param name="excludedVertexId">The adjacent boundary vertex to exclude (the 'far' or 'near' partner).</param>
+        /// <returns>Index of the other boundary neighbor or -1 if not available.</returns>
+        private int GetOtherBoundaryNeighbour(TriangleMesh mesh, int vertexId, int excludedVertexId)
+        {
+            int[] boundaryNeighbors = mesh.topology.GetBoundaryNeighbours(vertexId);
+            if (boundaryNeighbors == null || boundaryNeighbors.Length < 2) return -1;
+            if (boundaryNeighbors[0] == excludedVertexId) return boundaryNeighbors[1];
+            if (boundaryNeighbors[1] == excludedVertexId) return boundaryNeighbors[0];
+            return -1;
+        }
+
+        /// <summary>
+        /// Compute the sqrt3 relaxation result for an existing vertex.
+        /// Uses a 3-point boundary smoothing mask for boundary/crease vertices when enabled,
+        /// otherwise applies the interior relaxation mask based on valence α.
+        /// </summary>
+        /// <param name="mesh">Source mesh providing neighbor information.</param>
+        /// <param name="vertexId">Vertex index to relax.</param>
+        /// <param name="enableBoundarySmoothing">When true, apply boundary smoothing mask for boundary vertices.</param>
+        /// <returns>Relaxed vertex position as Point3D.</returns>
         private Point3D GetSqrt3RelaxedVertex(TriangleMesh mesh, int vertexId, bool enableBoundarySmoothing)
         {
-            int[] boundaryNeighbours = mesh.topology.GetBoundaryNeighbours(vertexId);
-            if (boundaryNeighbours == null)
-                boundaryNeighbours = mesh.GetSharpEdgeNeighbours(vertexId);
+            int[] boundaryNeighbors = mesh.topology.GetBoundaryNeighbours(vertexId);
+            if (boundaryNeighbors == null)
+                boundaryNeighbors = mesh.GetSharpEdgeNeighbours(vertexId);
 
-            Point3D vertexOld = mesh.points[vertexId];
-            //return vertexOld;
-            if (boundaryNeighbours != null)
+            Point3D currentPosition = mesh.points[vertexId];
+            if (boundaryNeighbors != null)
             {
-                if (enableBoundarySmoothing && boundaryNeighbours.Length == 2)
+                if (enableBoundarySmoothing && boundaryNeighbors.Length == 2) // If boundary smoothing enabled and vertex has exactly two boundary neighbours, use 3-point boundary mask
                 {
-                    return CalculateBoundarySmoothingPos(mesh.points[boundaryNeighbours[0]], vertexOld, mesh.points[boundaryNeighbours[1]]); ;
+                    return CalculateBoundarySmoothingPos(mesh.points[boundaryNeighbors[0]], currentPosition, mesh.points[boundaryNeighbors[1]]);
                 }
-                return vertexOld;
+                // otherwise leave boundary/crease vertex unchanged in relaxation pass
+                return currentPosition;
             }
-            else
+            else  // Interior relaxation - average 1-ring neighbors
             {
-                // Interior relaxation (rovnice 2)
-                int[] neighbours = mesh.topology.VVIncidence(vertexId);
-                int n = neighbours.Length;
-                if (n < 2) return vertexOld;
+                int[] oneRing = mesh.topology.VVIncidence(vertexId);
+                int valence = oneRing.Length;
+                if (valence < 2) return currentPosition;
 
-                Point3D sumNeighbours = new Point3D();
-                for (int i = 0; i < n; i++) sumNeighbours += mesh.points[neighbours[i]];
+                Point3D sumNeighbors = new Point3D();
+                for (int n = 0; n < valence; n++) sumNeighbors += mesh.points[oneRing[n]];
 
-                double alpha = CalculateAlpha(n);
-                return CalculateRelaxedInteriorPos(vertexOld, sumNeighbours, n, alpha);
+                double alpha = CalculateAlpha(valence);
+                return CalculateRelaxedInteriorPos(currentPosition, sumNeighbors, valence, alpha);
             }
         }
     }

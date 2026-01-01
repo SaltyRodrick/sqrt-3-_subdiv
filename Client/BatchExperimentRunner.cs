@@ -83,8 +83,8 @@ namespace Client
 
             try
             {
-                RunUniformBatch();
-                RunAdaptiveBatch();
+                //RunUniformBatch();
+                //RunAdaptiveBatch();
                 RunExperimentEfficiencyBatch();
             }
             catch (Exception ex)
@@ -250,13 +250,13 @@ namespace Client
         /// </summary>
         private void RunExperimentEfficiencyBatch()
         {
-            Console.WriteLine("Processing Experiment 3 (Efficiency Comparison)...");
-            string exp3Dir = Path.Combine(_baseOutputDirectory, "Experiment3");
+            Console.WriteLine("Processing efficiency comparison experiment...");
+            string exp3Dir = Path.Combine(_baseOutputDirectory, "EfficiencyComp");
             Directory.CreateDirectory(exp3Dir);
             string reportFile = Path.Combine(exp3Dir, "EfficiencyReport.txt");
 
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("=== EXPERIMENT 3: Efficiency (Adaptive matching Uniform Error) ===");
+            sb.AppendLine("=== Efficiency Comparison (Adaptive matching Uniform Error) ===");
             sb.AppendLine($"Run on: {DateTime.Now}");
             sb.AppendLine();
 
@@ -304,6 +304,7 @@ namespace Client
         /// <summary>
         /// Runs uniform subdivision (levels 0 to 3) on all models.
         /// Includes safety checks to prevent Out Of Memory exceptions on large meshes.
+        /// Now saves all tables into a single report file (stacked sections) instead of 4 separate files.
         /// </summary>
         private void RunUniformBatch()
         {
@@ -318,7 +319,7 @@ namespace Client
 
             int totalHalfSteps = 6; // 3 levels * 2 steps
             List<string> headers = new List<string> { "L0.0" };
-            for (int i = 1; i <= totalHalfSteps; i++) headers.Add($"L{i * 0.5:F1}");
+            for (int i = 1; i <= totalHalfSteps; i++) headers.Add($"L{(i * 0.5):F1}");
 
             foreach (var kvp in _meshes)
             {
@@ -403,13 +404,10 @@ namespace Client
                 }
             }
 
-            string reportFileBase = Path.Combine(uniformDir, "Uniform");
-            SaveTable(reportFileBase + "_Triangles.txt", "Uniform Tris", headers, dataTris);
-            SaveTable(reportFileBase + "_MaxError.txt", "Uniform Max Error", headers, dataMaxErr);
-            SaveTable(reportFileBase + "_AvgError.txt", "Uniform Avg Error", headers, dataAvgErr);
-            SaveTable(reportFileBase + "_Time.txt", "Uniform Time", headers, dataTime);
+            // Write single stacked report file containing all four tables
+            string reportFile = Path.Combine(uniformDir, "Uniform_Report.txt");
+            GenerateUniformReportFile(reportFile, headers, dataTris, dataMaxErr, dataAvgErr, dataTime);
         }
-
 
 
         // --- FILE I/O HELPERS ---
@@ -502,6 +500,68 @@ namespace Client
             appendDouble("TIME (ms)", time);
 
             File.WriteAllText(filePath, sb.ToString());
+        }
+
+        /// <summary>
+        /// Generates a report file for Uniform subdivision
+        /// </summary>
+        private void GenerateUniformReportFile(string filePath, List<string> headers,
+            Dictionary<string, List<int>> tris, Dictionary<string, List<double>> max,
+            Dictionary<string, List<double>> avg, Dictionary<string, List<double>> time)
+        {
+            StringBuilder sb = new StringBuilder();
+
+            // Header line with run info
+            sb.AppendLine($"=== UNIFORM RESULTS (stacked tables) ===");
+            sb.AppendLine($"Generated: {DateTime.Now}");
+            sb.AppendLine();
+
+            // Helper to append an integer table
+            Action<string, Dictionary<string, List<int>>> appendInt = (title, d) =>
+            {
+                sb.AppendLine($"--- {title} ---");
+                sb.Append(string.Format("{0,-25} |", "Model"));
+                foreach (var h in headers) sb.Append(string.Format(" {0,-12} |", h));
+                sb.AppendLine();
+                sb.AppendLine(new string('-', 25 + headers.Count * 15));
+
+                foreach (var kv in d)
+                {
+                    sb.Append(string.Format("{0,-25} |", kv.Key.Length > 24 ? kv.Key.Substring(0, 21) + "..." : kv.Key));
+                    foreach (var v in kv.Value) sb.Append(string.Format(" {0,-12} |", v));
+                    sb.AppendLine();
+                }
+                sb.AppendLine();
+            };
+
+            // Helper to append a double table
+            Action<string, Dictionary<string, List<double>>> appendDouble = (title, d) =>
+            {
+                sb.AppendLine($"--- {title} ---");
+                sb.Append(string.Format("{0,-25} |", "Model"));
+                foreach (var h in headers) sb.Append(string.Format(" {0,-12} |", h));
+                sb.AppendLine();
+                sb.AppendLine(new string('-', 25 + headers.Count * 15));
+
+                foreach (var kv in d)
+                {
+                    sb.Append(string.Format("{0,-25} |", kv.Key.Length > 24 ? kv.Key.Substring(0, 21) + "..." : kv.Key));
+                    foreach (var v in kv.Value)
+                    {
+                        string s = (v < 0) ? "Err" : v.ToString("F6");
+                        sb.Append(string.Format(" {0,-12} |", s));
+                    }
+                    sb.AppendLine();
+                }
+                sb.AppendLine();
+            };
+
+            appendInt("TRIANGLE COUNT", tris);
+            appendDouble("MAX ERROR", max);
+            appendDouble("AVG ERROR", avg);
+            appendDouble("TIME (ms)", time);
+
+            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
         }
 
         /// <summary>

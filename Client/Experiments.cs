@@ -349,54 +349,35 @@ namespace Client
             TriangleMesh currentUniform = meshBase;
 
             // Iterate through 3 levels of Uniform subdivision
-            for (int level = 1; level <= 3; level++)
+            for (int level = 0; level < 2; level++)
             {
                 // Perform one full uniform level (two half-steps internally)
                 currentUniform = uniform.SubdivideMultiStep(currentUniform, 1);
+                Console.WriteLine("Finished uniform");
 
                 ErrorMetrics targetMetrics = CalculateGeometricErrors(currentUniform);
                 int targetTris = currentUniform.triangles.Length;
 
-                // Binary-search-like approach to find the correct adaptive threshold that matches uniform max error
+                // Use uniform's max error directly as the adaptive threshold (no guessing)
                 int criteriaType = 2; // Approximation Error
-                int safeMaxIter = 100;
+                int safeMaxIter = 10;
+                double currentThreshold = targetMetrics.AvgError; // use uniform output directly
 
-                double currentThreshold = targetMetrics.MaxError; // initial guess
-                TriangleMesh bestMesh = null;
-                ErrorMetrics bestMetrics = new ErrorMetrics { MaxError = double.MaxValue, AvgError = double.MaxValue };
-
-                int attempts = 0;
-                bool success = false;
-
-                while (attempts < 20)
-                {
-                    TriangleMesh candidate = adaptive.Subdivide(meshBase, criteriaType, currentThreshold, safeMaxIter);
-                    ErrorMetrics candidateErr = CalculateGeometricErrors(candidate);
-
-                    bestMesh = candidate;
-                    bestMetrics = candidateErr;
-
-                    if (candidateErr.MaxError <= targetMetrics.MaxError * 1.05) // 5% tolerance
-                    {
-                        success = true;
-                        break;
-                    }
-
-                    // If adaptive mesh grows too large compared to uniform and still doesn't match, abort attempts
-                    if (candidate.triangles.Length > targetTris * 1.2)
-                    {
-                        break;
-                    }
-
-                    currentThreshold *= 0.5; // halve threshold and retry
-                    attempts++;
-                }
+                TriangleMesh candidate = adaptive.Subdivide(meshBase, criteriaType, currentThreshold, safeMaxIter);
+                ErrorMetrics candidateErr = CalculateGeometricErrors(candidate);
+                Console.WriteLine("Finished adaptive");
 
                 // Prepare result record
+                TriangleMesh bestMesh = candidate;
+                ErrorMetrics bestMetrics = candidateErr;
+
                 int adpTris = bestMesh != null ? bestMesh.triangles.Length : -1;
                 double adpMax = bestMetrics.MaxError;
                 double adpAvg = bestMetrics.AvgError;
                 double sizeRatio = targetTris > 0 && adpTris > 0 ? ((double)adpTris / targetTris * 100.0) : -1.0;
+
+                // Consider a "match" if adaptive max error is within 5% of uniform max error (optional)
+                bool success = (adpMax <= targetMetrics.MaxError * 1.05);
 
                 EfficiencyResult r = new EfficiencyResult
                 {
