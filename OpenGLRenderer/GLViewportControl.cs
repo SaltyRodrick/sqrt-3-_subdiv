@@ -57,6 +57,9 @@ namespace OpenGLRenderer
 
         // --- FIELDS ---
 
+        private readonly bool _enableVSync;
+        private readonly bool _manageIdleLoop;
+        private readonly bool _autoFrameCamera;
         private bool _glReady;
         private ShaderProgram _meshShader;
         private ShaderProgram _lineShader;
@@ -83,7 +86,7 @@ namespace OpenGLRenderer
 
         // --- PROPERTIES & EVENTS ---
 
-        public OrbitCamera Camera { get; } = new OrbitCamera();
+        public OrbitCamera Camera { get; }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public RenderFillMode FillMode { get; set; } = RenderFillMode.SolidWireframe;
@@ -97,11 +100,15 @@ namespace OpenGLRenderer
         public int StepCount => _sourceMeshes.Length;
         public int CurrentStepIndex => _currentStep;
         public string InitError => _initError;
+        public bool IsGLReady => _glReady;
+        public bool IsFreeLooking => _isFreeLooking;
+        public bool HasPendingFreeLook => _pendingLookDx != 0f || _pendingLookDy != 0f;
 
         public int CurrentVertexCount => GetCurrentMeshStats(out int v, out _) ? v : 0;
         public int CurrentTriangleCount => GetCurrentMeshStats(out _, out int t) ? t : 0;
 
         public event EventHandler StepChanged;
+        public event EventHandler CameraChanged;
 
         // --- CONSTRUCTOR & WINFORMS SETUP ---
 
@@ -116,18 +123,36 @@ namespace OpenGLRenderer
             };
         }
 
-        public GLViewportControl()
+        public GLViewportControl(
+            OrbitCamera sharedCamera = null,
+            bool enableVSync = true,
+            bool manageIdleLoop = true,
+            bool autoFrameCamera = true)
             : base(CreateControlSettings())
         {
+            Camera = sharedCamera ?? new OrbitCamera();
+            _enableVSync = enableVSync;
+            _manageIdleLoop = manageIdleLoop;
+            _autoFrameCamera = autoFrameCamera;
+
             SetStyle(ControlStyles.Selectable, true);
             TabStop = true;
+        }
+
+        /// <summary>Returns and clears accumulated free-look mouse deltas for external idle loops.</summary>
+        public void ConsumePendingFreeLook(out float dx, out float dy)
+        {
+            dx = _pendingLookDx;
+            dy = _pendingLookDy;
+            _pendingLookDx = 0f;
+            _pendingLookDy = 0f;
         }
 
         // --- FREE-CAMERA IDLE RENDER LOOP ---
 
         private bool NeedsContinuousLoop()
         {
-            if (!_glReady || IsDisposed || !Visible) return false;
+            if (!_manageIdleLoop || !_glReady || IsDisposed || !Visible) return false;
             if (Camera.Mode != CameraMode.Free) return false;
             return _keyW || _keyS || _keyA || _keyD || _isFreeLooking ||
                    _pendingLookDx != 0f || _pendingLookDy != 0f;
@@ -251,7 +276,8 @@ namespace OpenGLRenderer
             float diag = Math.Max(referenceMesh.BoundsDiagonal, 1e-6f);
             float scale = 2.0f / diag;
             _modelMatrix = Matrix4.CreateTranslation(-referenceMesh.BoundsCenter) * Matrix4.CreateScale(scale);
-            Camera.FrameBounds(Vector3.Zero, 2.0f);
+            if (_autoFrameCamera)
+                Camera.FrameBounds(Vector3.Zero, 2.0f);
         }
 
         /// <summary>Sets the mesh sequence and frames the first mesh.</summary>
@@ -316,7 +342,7 @@ namespace OpenGLRenderer
             try
             {
                 MakeCurrent();
-                try { OpenTK.Windowing.GraphicsLibraryFramework.GLFW.SwapInterval(1); } catch { }
+                try { OpenTK.Windowing.GraphicsLibraryFramework.GLFW.SwapInterval(_enableVSync ? 1 : 0); } catch { }
 
                 _meshShader = ShaderProgram.LoadFromFiles("Shaders/mesh.vert", "Shaders/mesh.frag");
                 _lineShader = ShaderProgram.LoadFromFiles("Shaders/line.vert", "Shaders/line.frag");
@@ -541,7 +567,8 @@ namespace OpenGLRenderer
             else if (Camera.Mode == CameraMode.Free && e.Button == MouseButtons.Right)
             {
                 _isFreeLooking = true;
-                EnsureIdleLoopState();
+                if (_manageIdleLoop) EnsureIdleLoopState();
+                else CameraChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -558,13 +585,15 @@ namespace OpenGLRenderer
             {
                 Camera.Orbit(dx, dy);
                 Invalidate();
+                CameraChanged?.Invoke(this, EventArgs.Empty);
             }
             else if (_isFreeLooking)
             {
                 // Accumulate look delta; applied once per VSync frame alongside WSAD movement
                 _pendingLookDx += dx;
                 _pendingLookDy += dy;
-                EnsureIdleLoopState();
+                if (_manageIdleLoop) EnsureIdleLoopState();
+                else CameraChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -576,7 +605,8 @@ namespace OpenGLRenderer
             if (e.Button == MouseButtons.Right)
             {
                 _isFreeLooking = false;
-                EnsureIdleLoopState();
+                if (_manageIdleLoop) EnsureIdleLoopState();
+                else CameraChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -587,6 +617,7 @@ namespace OpenGLRenderer
             {
                 Camera.Zoom(e.Delta / 120.0f);
                 Invalidate();
+                CameraChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 

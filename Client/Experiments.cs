@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Framework;
 
@@ -28,6 +30,19 @@ namespace Client
         public int TriangleCount;
         public ErrorMetrics Errors;
         public double RatioToPrevious;
+    }
+
+    /// <summary>
+    /// Holds aligned mesh sequences, labels, and numerical report for a √3 vs Loop comparison run.
+    /// </summary>
+    public sealed class SchemeComparisonRun
+    {
+        public List<TriangleMesh> Sqrt3Meshes { get; set; }
+        public List<string> Sqrt3Labels { get; set; }
+        public List<TriangleMesh> LoopMeshes { get; set; }
+        public List<string> LoopLabels { get; set; }
+        public SchemeComparisonReport Report { get; set; }
+        public int MatchedStepIndex { get; set; }
     }
 
     // --- EXPERIMENT LOGIC ---
@@ -169,6 +184,7 @@ namespace Client
             meshSeq.Add(limit);
             stepLabels.Add("Limit Surface");
 
+            LogMeshValenceStats("Final Uniform Loop", current);
             RunLoopValidation(history);
 
             return meshSeq;
@@ -226,6 +242,7 @@ namespace Client
             Console.WriteLine($"   Tris:      {res.triangles.Length} (Ratio: {ratio:F2}x)");
             Console.WriteLine($"   Max Error: {finalErrors.MaxError:F6}");
             Console.WriteLine($"   Avg Error: {finalErrors.AvgError:F6}");
+            LogMeshValenceStats("Adaptive Loop", res);
 
             bool decreased = finalErrors.MaxError < initialErrors.MaxError;
             Console.WriteLine("\n=========================================================");
@@ -455,6 +472,8 @@ namespace Client
                 limit.SnapSqrt3();
                 meshSeq.Add(limit);
                 stepLabels.Add("Limit Surface");
+
+                LogMeshValenceStats("Final Uniform Sqrt(3)", current);
             }
             else
             {
@@ -489,6 +508,7 @@ namespace Client
                 Console.WriteLine($"   Tris:      {res.triangles.Length} (Ratio: {ratio:F2}x)");
                 Console.WriteLine($"   Max Error: {finalErrors.MaxError:F6}");
                 Console.WriteLine($"   Avg Error: {finalErrors.AvgError:F6}");
+                LogMeshValenceStats("Adaptive Sqrt(3)", res);
 
                 meshSeq.Add(res);
                 stepLabels.Add($"Adaptive ({adpCriteriaName})");
@@ -503,6 +523,22 @@ namespace Client
             RunValidation(history, isUniform, showRotated, adpCriteriaIdx, adpThreshold);
 
             return meshSeq;
+        }
+
+        /// <summary>Prints interior vertex valence-6 percentage and min/max interior valence to the console.</summary>
+        private static void LogMeshValenceStats(string label, TriangleMesh mesh)
+        {
+            var q = MeshComparison.ComputeQualityMetrics(mesh);
+            if (q.InteriorVertexCount > 0)
+            {
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                    "   Valence ({0}): {1:F2}% regular valence-6 ({2:N0} interior verts, min={3}, max={4})",
+                    label, q.RegularValence6Percent, q.InteriorVertexCount, q.MinInteriorValence, q.MaxInteriorValence));
+            }
+            else
+            {
+                Console.WriteLine($"   Valence ({label}): N/A (no interior vertices)");
+            }
         }
 
         /// <summary>
@@ -587,71 +623,681 @@ namespace Client
         }
 
         /// <summary>
-        /// Runs "Experiment 3": Efficiency Comparison (Adaptive vs Uniform).
-        /// Returns a list of per-level results instead of printing to console.
+        /// Runs Adaptive vs Uniform efficiency comparison for √3 subdivision against a dense
+        /// √3 reference limit surface, finding the coarsest adaptive mesh matching each uniform level's max surface error.
         /// </summary>
-        /// <param name="originalMesh">The base control mesh.</param>
-        /// <returns>List of EfficiencyResult for levels 1..3</returns>
-        public static List<EfficiencyResult> RunEfficiencyComparison(TriangleMesh originalMesh)
+        public static List<EfficiencyResult> RunEfficiencyComparison(
+            TriangleMesh originalMesh,
+            ReferenceSurface sqrt3Ref = null)
         {
             List<EfficiencyResult> results = new List<EfficiencyResult>();
 
             TriangleMesh meshBase = originalMesh.DeepCopy();
             meshBase.DetectSharpFeatures(60.0);
 
+            ReferenceSurface refSurf = sqrt3Ref ?? MeshComparison.BuildSqrt3ReferenceSurface(meshBase);
             Sqrt3UniformSubdivider uniform = new Sqrt3UniformSubdivider();
-            Sqrt3AdaptiveSubdivider adaptive = new Sqrt3AdaptiveSubdivider();
-
             TriangleMesh currentUniform = meshBase;
 
-            // Iterate through 3 levels of Uniform subdivision
-            for (int level = 0; level < 2; level++)
+            for (int level = 1; level <= 2; level++)
             {
-                // Perform one full uniform level (two half-steps internally)
+                if (currentUniform.triangles.Length * 9 > refSurf.TriangleCount / 2) break;
                 currentUniform = uniform.SubdivideMultiStep(currentUniform, 1);
-                Console.WriteLine("Finished uniform");
 
-                ErrorMetrics targetMetrics = CalculateGeometricErrors(currentUniform);
+                var uniErr = MeshComparison.ComputeSurfaceDeviation(currentUniform, refSurf);
                 int targetTris = currentUniform.triangles.Length;
 
-                // Use uniform's max error directly as the adaptive threshold (no guessing)
-                int criteriaType = 2; // Approximation Error
-                int safeMaxIter = 10;
-                double currentThreshold = targetMetrics.AvgError; // use uniform output directly
+                TriangleMesh adpMesh = FindAdaptiveMatchingSurfaceError(
+                    meshBase, isLoop: false, refSurf, uniErr.Avg, targetTris, out var adpErr);
 
-                TriangleMesh candidate = adaptive.Subdivide(meshBase, criteriaType, currentThreshold, safeMaxIter);
-                ErrorMetrics candidateErr = CalculateGeometricErrors(candidate);
-                Console.WriteLine("Finished adaptive");
+                int adpTris = adpMesh != null ? adpMesh.triangles.Length : -1;
+                double sizeRatio = (targetTris > 0 && adpTris > 0) ? ((double)adpTris / targetTris * 100.0) : -1.0;
+                bool matched = (adpErr.Avg <= uniErr.Avg * 1.05 + 1e-9);
 
-                // Prepare result record
-                TriangleMesh bestMesh = candidate;
-                ErrorMetrics bestMetrics = candidateErr;
-
-                int adpTris = bestMesh != null ? bestMesh.triangles.Length : -1;
-                double adpMax = bestMetrics.MaxError;
-                double adpAvg = bestMetrics.AvgError;
-                double sizeRatio = targetTris > 0 && adpTris > 0 ? ((double)adpTris / targetTris * 100.0) : -1.0;
-
-                // Consider a "match" if adaptive max error is within 5% of uniform max error (optional)
-                bool success = (adpMax <= targetMetrics.MaxError * 1.05);
-
-                EfficiencyResult r = new EfficiencyResult
+                results.Add(new EfficiencyResult
                 {
                     Level = level,
                     UniformTriangles = targetTris,
-                    UniformMax = targetMetrics.MaxError,
-                    UniformAvg = targetMetrics.AvgError,
+                    UniformMax = uniErr.Max,
+                    UniformAvg = uniErr.Avg,
                     AdaptiveTriangles = adpTris,
-                    AdaptiveMax = adpMax,
-                    AdaptiveAvg = adpAvg,
+                    AdaptiveMax = adpErr.Max,
+                    AdaptiveAvg = adpErr.Avg,
                     RatioPercent = sizeRatio,
-                    Matched = success
-                };
-
-                results.Add(r);
+                    Matched = matched
+                });
             }
 
             return results;
+        }
+
+        /// <summary>
+        /// Runs Adaptive vs Uniform efficiency comparison for Loop subdivision against a dense
+        /// Loop reference limit surface, finding the coarsest adaptive mesh matching each uniform level's avg surface error.
+        /// </summary>
+        public static List<EfficiencyResult> RunLoopEfficiencyComparison(
+            TriangleMesh originalMesh,
+            ReferenceSurface loopRef = null)
+        {
+            List<EfficiencyResult> results = new List<EfficiencyResult>();
+
+            TriangleMesh meshBase = originalMesh.DeepCopy();
+            meshBase.DetectSharpFeatures(60.0);
+
+            ReferenceSurface refSurf = loopRef ?? MeshComparison.BuildLoopReferenceSurface(meshBase);
+            LoopUniformSubdivider uniform = new LoopUniformSubdivider();
+            TriangleMesh currentUniform = meshBase;
+            int maxLevels = (meshBase.triangles.Length > 2000) ? 2 : 3;
+
+            for (int level = 1; level <= maxLevels; level++)
+            {
+                if (currentUniform.triangles.Length * 4 > refSurf.TriangleCount / 2) break;
+                currentUniform = uniform.Subdivide(currentUniform);
+
+                var uniErr = MeshComparison.ComputeSurfaceDeviation(currentUniform, refSurf);
+                int targetTris = currentUniform.triangles.Length;
+
+                TriangleMesh adpMesh = FindAdaptiveMatchingSurfaceError(
+                    meshBase, isLoop: true, refSurf, uniErr.Avg, targetTris, out var adpErr);
+
+                int adpTris = adpMesh != null ? adpMesh.triangles.Length : -1;
+                double sizeRatio = (targetTris > 0 && adpTris > 0) ? ((double)adpTris / targetTris * 100.0) : -1.0;
+                bool matched = (adpErr.Avg <= uniErr.Avg * 1.05 + 1e-9);
+
+                results.Add(new EfficiencyResult
+                {
+                    Level = level,
+                    UniformTriangles = targetTris,
+                    UniformMax = uniErr.Max,
+                    UniformAvg = uniErr.Avg,
+                    AdaptiveTriangles = adpTris,
+                    AdaptiveMax = adpErr.Max,
+                    AdaptiveAvg = adpErr.Avg,
+                    RatioPercent = sizeRatio,
+                    Matched = matched
+                });
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// Searches in log-threshold space (ApproxError criterion) for the coarsest adaptive mesh
+        /// whose average surface error against <paramref name="refSurf"/> does not exceed <paramref name="targetAvgError"/> (within 5%).
+        /// </summary>
+        private static TriangleMesh FindAdaptiveMatchingSurfaceError(
+            TriangleMesh meshBase,
+            bool isLoop,
+            ReferenceSurface refSurf,
+            double targetAvgError,
+            int uniformTris,
+            out SurfaceDeviationMetrics bestMetrics)
+        {
+            int maxIter = GetSafeMaxAdaptiveIterations(meshBase.triangles.Length, isLoop);
+            double allowedAvg = targetAvgError * 1.05 + 1e-9;
+            int maxSearchTris = Math.Min(250_000, Math.Max(uniformTris * 2, meshBase.triangles.Length * 8));
+
+            if (targetAvgError <= 1e-9)
+            {
+                TriangleMesh m0 = isLoop
+                    ? new LoopAdaptiveSubdivider().Subdivide(meshBase, 1, 1e-6, maxIter)
+                    : new Sqrt3AdaptiveSubdivider().Subdivide(meshBase, 1, 1e-6, maxIter);
+                bestMetrics = MeshComparison.ComputeSurfaceDeviation(m0, refSurf);
+                return m0;
+            }
+
+            TriangleMesh Evaluate(double thr, out SurfaceDeviationMetrics err)
+            {
+                TriangleMesh m = isLoop
+                    ? new LoopAdaptiveSubdivider().Subdivide(meshBase, 1, thr, maxIter)
+                    : new Sqrt3AdaptiveSubdivider().Subdivide(meshBase, 1, thr, maxIter);
+                err = MeshComparison.ComputeSurfaceDeviation(m, refSurf);
+                return m;
+            }
+
+            double curThr = Math.Max(targetAvgError * 4.0, 1e-8);
+            TriangleMesh bestMesh = Evaluate(curThr, out SurfaceDeviationMetrics bestErr);
+            bool bestMeets = bestErr.Avg <= allowedAvg;
+
+            void Consider(TriangleMesh m, SurfaceDeviationMetrics err)
+            {
+                bool meets = err.Avg <= allowedAvg;
+                if (meets && !bestMeets)
+                {
+                    bestMesh = m;
+                    bestErr = err;
+                    bestMeets = true;
+                }
+                else if (meets && bestMeets)
+                {
+                    if (m.triangles.Length < bestMesh.triangles.Length ||
+                        (m.triangles.Length == bestMesh.triangles.Length && err.Avg < bestErr.Avg))
+                    {
+                        bestMesh = m;
+                        bestErr = err;
+                    }
+                }
+                else if (!bestMeets && err.Avg < bestErr.Avg)
+                {
+                    bestMesh = m;
+                    bestErr = err;
+                }
+            }
+
+            double lowThr = curThr;
+            double highThr = curThr;
+            double lowErr = bestErr.Avg;
+            double highErr = bestErr.Avg;
+
+            // Phase 1: Bracket allowedAvg (smaller threshold => smaller error, larger threshold => larger error)
+            const int maxBracketSteps = 6;
+            if (bestErr.Avg > allowedAvg)
+            {
+                // Error too high: tighten threshold
+                highThr = curThr;
+                highErr = bestErr.Avg;
+                for (int i = 0; i < maxBracketSteps; i++)
+                {
+                    lowThr *= 0.5;
+                    if (lowThr < 1e-9) break;
+                    TriangleMesh m = Evaluate(lowThr, out var err);
+                    Consider(m, err);
+                    lowErr = err.Avg;
+                    if (err.Avg <= allowedAvg || m.triangles.Length >= maxSearchTris) break;
+                    highThr = lowThr;
+                    highErr = err.Avg;
+                }
+            }
+            else
+            {
+                // Already meets target: relax threshold to save triangles
+                lowThr = curThr;
+                lowErr = bestErr.Avg;
+                for (int i = 0; i < maxBracketSteps; i++)
+                {
+                    highThr *= 2.0;
+                    TriangleMesh m = Evaluate(highThr, out var err);
+                    Consider(m, err);
+                    highErr = err.Avg;
+                    if (err.Avg > allowedAvg || m.triangles.Length <= meshBase.triangles.Length) break;
+                    lowThr = highThr;
+                    lowErr = err.Avg;
+                }
+            }
+
+            // Phase 2: Log-space bisection to maximize triangle savings while keeping error <= allowedAvg
+            if (lowThr < highThr && lowErr <= allowedAvg && highErr > allowedAvg)
+            {
+                const int maxBisectionSteps = 7;
+                for (int i = 0; i < maxBisectionSteps; i++)
+                {
+                    if (highThr / lowThr < 1.03) break;
+                    double midThr = Math.Sqrt(lowThr * highThr);
+                    TriangleMesh m = Evaluate(midThr, out var err);
+                    Consider(m, err);
+
+                    if (err.Avg <= allowedAvg)
+                    {
+                        lowThr = midThr;
+                        lowErr = err.Avg;
+                    }
+                    else
+                    {
+                        highThr = midThr;
+                        highErr = err.Avg;
+                    }
+                }
+            }
+
+            bestMetrics = bestErr;
+            return bestMesh;
+        }
+
+        // --- SCHEME COMPARISON (SQRT(3) VS LOOP) ---
+
+        /// <summary>
+        /// Computes the Loop uniform iteration count whose triangle multiplier (4^k) best matches 3^s.
+        /// </summary>
+        public static int GetMatchingLoopLevelsForSqrt3(int sqrt3HalfSteps)
+        {
+            double exact = sqrt3HalfSteps * (Math.Log(3.0) / Math.Log(4.0));
+            return Math.Max(1, (int)Math.Round(exact));
+        }
+
+        /// <summary>
+        /// Computes the √3 single-step count whose triangle multiplier (3^s) best matches 4^k.
+        /// </summary>
+        public static int GetMatchingSqrt3HalfStepsForLoop(int loopLevels)
+        {
+            double exact = loopLevels * (Math.Log(4.0) / Math.Log(3.0));
+            return Math.Max(1, (int)Math.Round(exact));
+        }
+
+        /// <summary>
+        /// Computes a safe maximum adaptive iteration depth based on the initial triangle count.
+        /// </summary>
+        public static int GetSafeMaxAdaptiveIterations(int initialTris, bool isLoop)
+        {
+            if (isLoop)
+            {
+                if (initialTris <= 50) return 6;
+                if (initialTris <= 500) return 5;
+                if (initialTris <= 2000) return 4;
+                return 3;
+            }
+            else
+            {
+                if (initialTris <= 50) return 10;
+                if (initialTris <= 500) return 8;
+                if (initialTris <= 2000) return 6;
+                return 5;
+            }
+        }
+
+        /// <summary>
+        /// Runs Uniform √3 vs Uniform Loop at matched triangle counts, computes numerical deviations,
+        /// logs the comparison table, and returns aligned mesh sequences for synchronized visualization.
+        /// </summary>
+        public static SchemeComparisonRun RunUniformComparison(
+            TriangleMesh originalMesh,
+            string modelName,
+            bool primaryIsLoop,
+            int primaryLevels)
+        {
+            int sqrt3HalfSteps = primaryIsLoop
+                ? GetMatchingSqrt3HalfStepsForLoop(primaryLevels)
+                : primaryLevels * 2;
+            int loopLevels = primaryIsLoop
+                ? primaryLevels
+                : GetMatchingLoopLevelsForSqrt3(sqrt3HalfSteps);
+
+            // 1. Run Uniform √3 single half-steps (1..sqrt3HalfSteps)
+            var sqrt3RawMeshes = new List<TriangleMesh> { originalMesh };
+            var sqrt3RawLabels = new List<string> { "Original" };
+            var sqrt3Sub = new Sqrt3UniformSubdivider();
+
+            Stopwatch swSqrt3 = Stopwatch.StartNew();
+            TriangleMesh curS = originalMesh;
+            for (int s = 1; s <= sqrt3HalfSteps; s++)
+            {
+                bool isSecondHalf = (s % 2 == 0);
+                curS = sqrt3Sub.Subdivide(curS, enableBoundarySplit: isSecondHalf, performFlip: true);
+                sqrt3RawMeshes.Add(curS);
+                sqrt3RawLabels.Add(string.Format(CultureInfo.InvariantCulture, "L{0:F1}", s * 0.5));
+            }
+            swSqrt3.Stop();
+
+            // 2. Run Uniform Loop iterations (1..loopLevels)
+            var loopRawMeshes = new List<TriangleMesh> { originalMesh };
+            var loopRawLabels = new List<string> { "Original" };
+            var loopSub = new LoopUniformSubdivider();
+
+            Stopwatch swLoop = Stopwatch.StartNew();
+            TriangleMesh curL = originalMesh;
+            for (int k = 1; k <= loopLevels; k++)
+            {
+                curL = loopSub.Subdivide(curL);
+                loopRawMeshes.Add(curL);
+                loopRawLabels.Add($"Loop L{k}");
+            }
+            swLoop.Stop();
+
+            // 3. Evaluate numerical comparison on matched final subdivision meshes
+            string sDesc = string.Format(CultureInfo.InvariantCulture, "L{0:F1} ({1} steps)", sqrt3HalfSteps * 0.5, sqrt3HalfSteps);
+            string lDesc = $"Loop L{loopLevels}";
+            string modeDesc = primaryIsLoop
+                ? $"Uniform Comparison (Primary: Loop L{loopLevels})"
+                : $"Uniform Comparison (Primary: Sqrt(3) L{primaryLevels}.0)";
+
+            var report = MeshComparison.EvaluateComparison(
+                modelName,
+                modeDesc,
+                originalMesh,
+                curS, sDesc, swSqrt3.Elapsed.TotalMilliseconds, double.NaN,
+                curL, lDesc, swLoop.Elapsed.TotalMilliseconds, double.NaN);
+
+            Console.WriteLine();
+            Console.WriteLine(report.FormatConsoleTable());
+
+            // 4. Align step sequences so both viewports step cleanly from Original to Matched Final and Limit
+            BuildAlignedUniformSequences(
+                sqrt3RawMeshes, sqrt3RawLabels,
+                loopRawMeshes, loopRawLabels,
+                out var alignedSqrt3Meshes, out var alignedSqrt3Labels,
+                out var alignedLoopMeshes, out var alignedLoopLabels);
+
+            int matchedIndex = alignedSqrt3Meshes.Count - 1;
+
+            TriangleMesh sqrt3Limit = curS.DeepCopy();
+            sqrt3Limit.SnapSqrt3();
+            alignedSqrt3Meshes.Add(sqrt3Limit);
+            alignedSqrt3Labels.Add("Limit Surface");
+
+            TriangleMesh loopLimit = curL.DeepCopy();
+            LoopUniformSubdivider.SnapLoop(loopLimit);
+            alignedLoopMeshes.Add(loopLimit);
+            alignedLoopLabels.Add("Limit Surface");
+
+            return new SchemeComparisonRun
+            {
+                Sqrt3Meshes = alignedSqrt3Meshes,
+                Sqrt3Labels = alignedSqrt3Labels,
+                LoopMeshes = alignedLoopMeshes,
+                LoopLabels = alignedLoopLabels,
+                Report = report,
+                MatchedStepIndex = matchedIndex
+            };
+        }
+
+        /// <summary>
+        /// Runs Adaptive √3 vs Adaptive Loop by binary-searching the counterpart's threshold
+        /// to match the primary scheme's triangle count as closely as possible.
+        /// </summary>
+        public static SchemeComparisonRun RunAdaptiveComparison(
+            TriangleMesh originalMesh,
+            string modelName,
+            bool primaryIsLoop,
+            int adpCriteriaIdx,
+            string adpCriteriaName,
+            double primaryThreshold)
+        {
+            TriangleMesh sqrt3Mesh;
+            TriangleMesh loopMesh;
+            double sqrt3TimeMs;
+            double loopTimeMs;
+            double sqrt3Threshold;
+            double loopThreshold;
+
+            if (!primaryIsLoop)
+            {
+                int maxIterS = GetSafeMaxAdaptiveIterations(originalMesh.triangles.Length, isLoop: false);
+                var sqrt3Sub = new Sqrt3AdaptiveSubdivider();
+
+                Stopwatch swS = Stopwatch.StartNew();
+                sqrt3Mesh = sqrt3Sub.Subdivide(originalMesh, adpCriteriaIdx, primaryThreshold, maxIterS);
+                swS.Stop();
+
+                sqrt3TimeMs = swS.Elapsed.TotalMilliseconds;
+                sqrt3Threshold = primaryThreshold;
+
+                loopMesh = FindMatchedAdaptiveCounterpart(
+                    originalMesh,
+                    targetIsLoop: true,
+                    adpCriteriaIdx,
+                    primaryThreshold,
+                    sqrt3Mesh.triangles.Length,
+                    out loopThreshold,
+                    out loopTimeMs);
+            }
+            else
+            {
+                int maxIterL = GetSafeMaxAdaptiveIterations(originalMesh.triangles.Length, isLoop: true);
+                var loopSub = new LoopAdaptiveSubdivider();
+
+                Stopwatch swL = Stopwatch.StartNew();
+                loopMesh = loopSub.Subdivide(originalMesh, adpCriteriaIdx, primaryThreshold, maxIterL);
+                swL.Stop();
+
+                loopTimeMs = swL.Elapsed.TotalMilliseconds;
+                loopThreshold = primaryThreshold;
+
+                sqrt3Mesh = FindMatchedAdaptiveCounterpart(
+                    originalMesh,
+                    targetIsLoop: false,
+                    adpCriteriaIdx,
+                    primaryThreshold,
+                    loopMesh.triangles.Length,
+                    out sqrt3Threshold,
+                    out sqrt3TimeMs);
+            }
+
+            string modeDesc = $"Adaptive Comparison ({adpCriteriaName})";
+            string sDesc = primaryIsLoop ? "Matched Adaptive" : "Primary Adaptive";
+            string lDesc = primaryIsLoop ? "Primary Adaptive" : "Matched Adaptive";
+
+            var report = MeshComparison.EvaluateComparison(
+                modelName,
+                modeDesc,
+                originalMesh,
+                sqrt3Mesh, sDesc, sqrt3TimeMs, sqrt3Threshold,
+                loopMesh, lDesc, loopTimeMs, loopThreshold);
+
+            Console.WriteLine();
+            Console.WriteLine(report.FormatConsoleTable());
+
+            TriangleMesh sqrt3Limit = sqrt3Mesh.DeepCopy();
+            sqrt3Limit.SnapSqrt3();
+
+            TriangleMesh loopLimit = loopMesh.DeepCopy();
+            LoopUniformSubdivider.SnapLoop(loopLimit);
+
+            return new SchemeComparisonRun
+            {
+                Sqrt3Meshes = new List<TriangleMesh> { originalMesh, sqrt3Mesh, sqrt3Limit },
+                Sqrt3Labels = new List<string> { "Original", $"Adaptive Sqrt(3) ({adpCriteriaName})", "Limit Surface" },
+                LoopMeshes = new List<TriangleMesh> { originalMesh, loopMesh, loopLimit },
+                LoopLabels = new List<string> { "Original", $"Adaptive Loop ({adpCriteriaName})", "Limit Surface" },
+                Report = report,
+                MatchedStepIndex = 1
+            };
+        }
+
+        /// <summary>
+        /// Searches in log-threshold space for a counterpart adaptive threshold that matches
+        /// <paramref name="targetTris"/> as closely as possible.
+        /// </summary>
+        public static TriangleMesh FindMatchedAdaptiveCounterpart(
+            TriangleMesh originalMesh,
+            bool targetIsLoop,
+            int criteriaIdx,
+            double initialThreshold,
+            int targetTris,
+            out double matchedThreshold,
+            out double executionTimeMs)
+        {
+            int maxIter = GetSafeMaxAdaptiveIterations(originalMesh.triangles.Length, targetIsLoop);
+            int baseTris = originalMesh.triangles.Length;
+            int tolerance = Math.Max(4, (int)Math.Round(targetTris * 0.03));
+
+            TriangleMesh Evaluate(double thr, out double elapsedMs)
+            {
+                Stopwatch sw = Stopwatch.StartNew();
+                TriangleMesh res = targetIsLoop
+                    ? new LoopAdaptiveSubdivider().Subdivide(originalMesh, criteriaIdx, thr, maxIter)
+                    : new Sqrt3AdaptiveSubdivider().Subdivide(originalMesh, criteriaIdx, thr, maxIter);
+                sw.Stop();
+                elapsedMs = sw.Elapsed.TotalMilliseconds;
+                return res;
+            }
+
+            double curThr = Math.Max(initialThreshold, 1e-9);
+            TriangleMesh bestMesh = Evaluate(curThr, out double bestTime);
+            double bestThr = curThr;
+            int bestDiff = Math.Abs(bestMesh.triangles.Length - targetTris);
+
+            if (bestDiff <= tolerance || targetTris <= baseTris)
+            {
+                matchedThreshold = bestThr;
+                executionTimeMs = bestTime;
+                return bestMesh;
+            }
+
+            double lowThr = curThr;
+            double highThr = curThr;
+            int lowTris = bestMesh.triangles.Length;
+            int highTris = bestMesh.triangles.Length;
+
+            // Phase 1: Bracket targetTris (smaller threshold => more triangles, larger => fewer)
+            const int maxBracketSteps = 7;
+            if (bestMesh.triangles.Length < targetTris)
+            {
+                // Need more triangles: decrease threshold
+                highThr = curThr;
+                highTris = bestMesh.triangles.Length;
+                for (int i = 0; i < maxBracketSteps; i++)
+                {
+                    lowThr *= 0.5;
+                    if (lowThr < 1e-9) break;
+
+                    TriangleMesh m = Evaluate(lowThr, out double tMs);
+                    int tris = m.triangles.Length;
+                    int diff = Math.Abs(tris - targetTris);
+                    if (diff < bestDiff)
+                    {
+                        bestDiff = diff;
+                        bestMesh = m;
+                        bestThr = lowThr;
+                        bestTime = tMs;
+                    }
+
+                    lowTris = tris;
+                    if (bestDiff <= tolerance || tris >= targetTris)
+                        break;
+
+                    // Stop if further halving no longer increases triangle count (maxIter cap reached)
+                    if (tris == highTris && i >= 2)
+                        break;
+                    highThr = lowThr;
+                    highTris = tris;
+                }
+            }
+            else
+            {
+                // Need fewer triangles: increase threshold
+                lowThr = curThr;
+                lowTris = bestMesh.triangles.Length;
+                for (int i = 0; i < maxBracketSteps; i++)
+                {
+                    highThr *= 2.0;
+                    TriangleMesh m = Evaluate(highThr, out double tMs);
+                    int tris = m.triangles.Length;
+                    int diff = Math.Abs(tris - targetTris);
+                    if (diff < bestDiff)
+                    {
+                        bestDiff = diff;
+                        bestMesh = m;
+                        bestThr = highThr;
+                        bestTime = tMs;
+                    }
+
+                    highTris = tris;
+                    if (bestDiff <= tolerance || tris <= targetTris)
+                        break;
+
+                    if (tris <= baseTris)
+                        break;
+                    lowThr = highThr;
+                    lowTris = tris;
+                }
+            }
+
+            // Phase 2: Log-space bisection within the bracket [lowThr, highThr]
+            if (bestDiff > tolerance && lowThr < highThr && lowTris > targetTris && highTris < targetTris)
+            {
+                const int maxBisectionSteps = 8;
+                for (int i = 0; i < maxBisectionSteps; i++)
+                {
+                    if (highThr / lowThr < 1.005) break;
+
+                    double midThr = Math.Sqrt(lowThr * highThr);
+                    TriangleMesh m = Evaluate(midThr, out double tMs);
+                    int tris = m.triangles.Length;
+                    int diff = Math.Abs(tris - targetTris);
+
+                    if (diff < bestDiff)
+                    {
+                        bestDiff = diff;
+                        bestMesh = m;
+                        bestThr = midThr;
+                        bestTime = tMs;
+                    }
+
+                    if (bestDiff <= tolerance)
+                        break;
+
+                    if (tris > targetTris)
+                    {
+                        lowThr = midThr;
+                        lowTris = tris;
+                    }
+                    else
+                    {
+                        highThr = midThr;
+                        highTris = tris;
+                    }
+                }
+            }
+
+            matchedThreshold = bestThr;
+            executionTimeMs = bestTime;
+            return bestMesh;
+        }
+
+        /// <summary>
+        /// Aligns two uniform subdivision sequences of different lengths by pairing each step
+        /// of the longer sequence with the closest-triangle-count step from the shorter sequence.
+        /// </summary>
+        private static void BuildAlignedUniformSequences(
+            List<TriangleMesh> sqrt3Meshes, List<string> sqrt3Labels,
+            List<TriangleMesh> loopMeshes, List<string> loopLabels,
+            out List<TriangleMesh> outSqrt3Meshes, out List<string> outSqrt3Labels,
+            out List<TriangleMesh> outLoopMeshes, out List<string> outLoopLabels)
+        {
+            outSqrt3Meshes = new List<TriangleMesh>();
+            outSqrt3Labels = new List<string>();
+            outLoopMeshes = new List<TriangleMesh>();
+            outLoopLabels = new List<string>();
+
+            bool sqrt3IsLonger = sqrt3Meshes.Count >= loopMeshes.Count;
+            int totalSteps = Math.Max(sqrt3Meshes.Count, loopMeshes.Count);
+
+            for (int i = 0; i < totalSteps; i++)
+            {
+                int sIdx, lIdx;
+                if (i == 0)
+                {
+                    sIdx = 0;
+                    lIdx = 0;
+                }
+                else if (i == totalSteps - 1)
+                {
+                    sIdx = sqrt3Meshes.Count - 1;
+                    lIdx = loopMeshes.Count - 1;
+                }
+                else if (sqrt3IsLonger)
+                {
+                    sIdx = i;
+                    lIdx = FindClosestStepIndexByTris(loopMeshes, sqrt3Meshes[sIdx].triangles.Length);
+                }
+                else
+                {
+                    lIdx = i;
+                    sIdx = FindClosestStepIndexByTris(sqrt3Meshes, loopMeshes[lIdx].triangles.Length);
+                }
+
+                outSqrt3Meshes.Add(sqrt3Meshes[sIdx]);
+                outSqrt3Labels.Add(sqrt3Labels[sIdx]);
+                outLoopMeshes.Add(loopMeshes[lIdx]);
+                outLoopLabels.Add(loopLabels[lIdx]);
+            }
+        }
+
+        private static int FindClosestStepIndexByTris(List<TriangleMesh> meshes, int targetTris)
+        {
+            int bestIdx = 0;
+            double bestLogDiff = double.MaxValue;
+            double logTarget = Math.Log(Math.Max(1, targetTris));
+
+            for (int i = 0; i < meshes.Count; i++)
+            {
+                double logDiff = Math.Abs(Math.Log(Math.Max(1, meshes[i].triangles.Length)) - logTarget);
+                if (logDiff < bestLogDiff)
+                {
+                    bestLogDiff = logDiff;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
         }
     }
 }

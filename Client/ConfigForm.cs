@@ -28,20 +28,22 @@ namespace Client
         }
 
         /// <summary>
-        /// Configuration settings for the three adaptive criteria.
-        /// Ranges are now conceptualized as percentages of the model diagonal
+        /// Configuration settings for the three adaptive criteria
+        /// (0: Edge Length % diag, 1: Approximation Error % diag, 2: Local Curvature degrees).
         /// </summary>
         private readonly Dictionary<int, CriteriaConfig> _criteriaSettings = new Dictionary<int, CriteriaConfig>()
         {
             { 0, new CriteriaConfig(1, 40, 4, 4.0, "F2") },
-            { 1, new CriteriaConfig(1, 40, 4, 4.0, "F2") },
-            { 2, new CriteriaConfig(1, 40, 2, 20.0, "F2") }
+            { 1, new CriteriaConfig(1, 40, 2, 20.0, "F2") },
+            { 2, new CriteriaConfig(2, 90, 20, 2.0, "F2") }
         };
 
         // --- UI CONTROLS ---
         private Dictionary<string, TriangleMesh> _meshes;
         private ComboBox cbModels, cbMode;
+        private CheckBox chkCompare;
         private Panel pnlUniform, pnlAdaptive;
+        private Label lblUniformLevels, lblThreshold;
         private NumericUpDown nudIterations;
         private CheckBox chkShowIntermediate, chkShowSplitStep;
         private ComboBox cbCriteria;
@@ -100,7 +102,17 @@ namespace Client
             cbMode.SelectedIndex = 1;
             cbMode.SelectedIndexChanged += (s, e) => UpdateVisibility();
             this.Controls.Add(cbMode);
-            currentY += 40;
+            currentY += 30;
+
+            chkCompare = new CheckBox()
+            {
+                Text = "Compare with Adaptive Loop",
+                Location = new Point(padding, currentY),
+                AutoSize = true
+            };
+            chkCompare.CheckedChanged += (s, e) => UpdateVisibility();
+            this.Controls.Add(chkCompare);
+            currentY += 28;
 
             int panelY = currentY;
             int panelHeight = 130;
@@ -108,7 +120,8 @@ namespace Client
             // 3. Panel: Uniform Settings
             pnlUniform = new Panel() { Location = new Point(padding, panelY), Size = new Size(350, panelHeight), Visible = false };
             pnlUniform.BorderStyle = BorderStyle.FixedSingle;
-            pnlUniform.Controls.Add(new Label() { Text = "Levels (Double Steps):", Location = new Point(10, 10), AutoSize = true });
+            lblUniformLevels = new Label() { Text = "Levels (Double Steps):", Location = new Point(10, 10), AutoSize = true };
+            pnlUniform.Controls.Add(lblUniformLevels);
             nudIterations = new NumericUpDown() { Location = new Point(10, 30), Width = 80, Minimum = 1, Maximum = 6, Value = 2 };
             pnlUniform.Controls.Add(nudIterations);
             chkShowIntermediate = new CheckBox() { Text = "Show Rotated Steps", Location = new Point(10, 60), AutoSize = true };
@@ -124,14 +137,15 @@ namespace Client
             pnlAdaptive.Controls.Add(new Label() { Text = "Criteria:", Location = new Point(10, 10), AutoSize = true });
             cbCriteria = new ComboBox() { Location = new Point(10, 28), Width = 325, DropDownStyle = ComboBoxStyle.DropDownList };
             cbCriteria.Items.Add("0: Edge Length");
-            cbCriteria.Items.Add("1: Local Curvature");
-            cbCriteria.Items.Add("2: Approximation Error");
+            cbCriteria.Items.Add("1: Approximation Error");
+            cbCriteria.Items.Add("2: Local Curvature");
             cbCriteria.SelectedIndex = 0;
             cbCriteria.SelectedIndexChanged += (s, e) => UpdateThresholdControls();
             pnlAdaptive.Controls.Add(cbCriteria);
 
             // Threshold Controls
-            pnlAdaptive.Controls.Add(new Label() { Text = "Threshold (%):", Location = new Point(10, 60), AutoSize = true });
+            lblThreshold = new Label() { Text = "Threshold (%):", Location = new Point(10, 60), AutoSize = true };
+            pnlAdaptive.Controls.Add(lblThreshold);
 
             nudThreshold = new NumericUpDown() { Location = new Point(270, 58), Width = 70, DecimalPlaces = 2, Increment = 0.01M };
             nudThreshold.ValueChanged += (s, e) => SyncNudToTrackBar();
@@ -175,9 +189,6 @@ namespace Client
         }
 
         /// <summary>
-        /// Updates the visibility of configuration panels based on the selected mode.
-        /// </summary>
-        /// <summary>
         /// Updates the visibility of configuration panels based on the selected subdivision scheme and mode.
         /// </summary>
         private void UpdateVisibility()
@@ -190,8 +201,19 @@ namespace Client
             pnlUniform.Visible = isSqrt3Uniform || isLoopUniform;
             pnlAdaptive.Visible = isAdaptive;
 
-            chkShowIntermediate.Visible = isSqrt3Uniform;
-            chkShowSplitStep.Visible = isSqrt3Uniform;
+            lblUniformLevels.Text = isLoopUniform ? "Iterations (1-to-4 Steps):" : "Levels (Double Steps):";
+
+            bool showSqrt3Intermediates = isSqrt3Uniform && !chkCompare.Checked;
+            chkShowIntermediate.Visible = showSqrt3Intermediates;
+            chkShowSplitStep.Visible = showSqrt3Intermediates;
+
+            switch (mode)
+            {
+                case 0: chkCompare.Text = "Compare with Uniform Loop"; break;
+                case 1: chkCompare.Text = "Compare with Adaptive Loop"; break;
+                case 2: chkCompare.Text = "Compare with Uniform Sqrt(3)"; break;
+                case 3: chkCompare.Text = "Compare with Adaptive Sqrt(3)"; break;
+            }
         }
 
         /// <summary>
@@ -203,6 +225,8 @@ namespace Client
 
             _isUpdating = true;
             CriteriaConfig cfg = _criteriaSettings[cbCriteria.SelectedIndex];
+
+            lblThreshold.Text = (cbCriteria.SelectedIndex == 2) ? "Threshold (deg):" : "Threshold (%):";
 
             tbThreshold.Minimum = cfg.Min;
             tbThreshold.Maximum = cfg.Max;
@@ -265,12 +289,13 @@ namespace Client
                 return;
             }
 
-            var res = MessageBox.Show($"This will run all experiments on {_meshes.Count} models.\n" +
-                                      "Uniform: 3 levels (6 steps).\n" +
-                                      "Adaptive: All criteria with multiple relative thresholds.\n\n" +
-                                      "It may take a significant amount of time and disk space.\n\n" +
+            var res = MessageBox.Show($"This will run Sqrt(3) vs Loop comparison experiments on {_meshes.Count} models.\n" +
+                                      "- Uniform comparison at matched triangle counts\n" +
+                                      "- Adaptive comparison (all criteria, matched triangle counts)\n" +
+                                      "- Adaptive vs Uniform efficiency for both schemes\n\n" +
+                                      "Results (reports + CSV) will be saved to the output folder.\n\n" +
                                       "Continue?",
-                                      "Start Batch Run", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                                      "Start Batch Comparison", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
 
             if (res == DialogResult.Yes)
             {
@@ -281,7 +306,7 @@ namespace Client
                 {
                     BatchExperimentRunner runner = new BatchExperimentRunner(_meshes);
                     runner.RunAll();
-                    MessageBox.Show("Batch processing finished successfully.\nResults saved in 'BatchResults' folder.", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show($"Batch comparison finished successfully.\nResults saved in:\n{runner.OutputDirectory}", "Done", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
@@ -346,6 +371,10 @@ namespace Client
             bool isSqrt3Uniform = (modeIdx == 0);
             bool isLoopUniform = (modeIdx == 2);
             bool isLoopAdaptive = (modeIdx == 3);
+            bool isUniformMode = isSqrt3Uniform || isLoopUniform;
+            bool primaryIsLoop = isLoopUniform || isLoopAdaptive;
+            bool compareWithCounterpart = chkCompare.Checked;
+
             int uniLevels = (int)nudIterations.Value;
             bool showRotated = chkShowIntermediate.Checked;
             bool showSplit = chkShowSplitStep.Checked;
@@ -353,14 +382,75 @@ namespace Client
             int adpIdx = cbCriteria.SelectedIndex;
             string adpName = cbCriteria.SelectedItem.ToString();
 
-            double percentage = (double)nudThreshold.Value;
-            double factor = percentage / 100.0;
-
-            // Compute Diagonal
+            double rawThreshold = (double)nudThreshold.Value;
             double diag = GetMeshDiagonal(meshOriginal);
 
-            // Final Absolute Threshold passed to logic
-            double adpAbsoluteThreshold = factor * diag;
+            // Criteria 0 & 1 scale with model diagonal; criterion 2 (curvature) is angle in radians
+            double adpAbsoluteThreshold = (adpIdx == 2)
+                ? rawThreshold * Math.PI / 180.0
+                : (rawThreshold / 100.0) * diag;
+
+            if (compareWithCounterpart)
+            {
+                var compareTask = System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    return isUniformMode
+                        ? Experiments.RunUniformComparison(meshOriginal, selectedModelName, primaryIsLoop, uniLevels)
+                        : Experiments.RunAdaptiveComparison(meshOriginal, selectedModelName, primaryIsLoop, adpIdx, adpName, adpAbsoluteThreshold);
+                });
+
+                compareTask.ContinueWith(t =>
+                {
+                    this.Cursor = Cursors.Default;
+                    btnRun.Enabled = true;
+
+                    if (t.IsFaulted)
+                    {
+                        Exception ex = t.Exception;
+                        while (ex is AggregateException && ex.InnerException != null) ex = ex.InnerException;
+                        MessageBox.Show($"Error during comparison: {ex.Message}", "Computation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    SchemeComparisonRun run = t.Result;
+                    foreach (var mesh in run.Sqrt3Meshes) mesh.CompactForVisualization();
+                    foreach (var mesh in run.LoopMeshes) mesh.CompactForVisualization();
+
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+
+                    this.Hide();
+                    try
+                    {
+                        using (OpenGLMeshRenderer renderer = new OpenGLMeshRenderer())
+                        {
+                            string modeTag = isUniformMode ? "Uniform" : "Adaptive";
+                            renderer.WindowTitle = $"Sqrt(3) vs Loop ({modeTag}) — {selectedModelName}";
+                            renderer.ShowComparisonWindow(
+                                run.Sqrt3Meshes.ToArray(),
+                                run.Sqrt3Labels.ToArray(),
+                                "Sqrt(3) Subdivision",
+                                run.LoopMeshes.ToArray(),
+                                run.LoopLabels.ToArray(),
+                                "Loop Subdivision",
+                                run.Report.FormatCompactStatusBar(),
+                                run.MatchedStepIndex);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"Renderer Error: {ex.Message}", "Visualizer Crash", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    finally
+                    {
+                        this.Show();
+                        this.Activate();
+                    }
+                }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
+
+                return;
+            }
 
             var task = System.Threading.Tasks.Task.Factory.StartNew<Tuple<List<TriangleMesh>, List<string>>>(() =>
             {

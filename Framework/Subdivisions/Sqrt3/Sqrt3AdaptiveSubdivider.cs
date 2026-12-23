@@ -728,18 +728,27 @@ namespace Framework
         }
 
         /// <summary>
-        /// Compute the approximation error as the distance between the current
-        /// flat triangle centroid (at its local subdivision level) and the predicted limit surface point.
+        /// Compute the approximation error as the maximum deviation of triangle corners and the flat
+        /// triangle centroid (at its local subdivision level) from their predicted limit surface positions.
         /// </summary>
         private double ComputeTriangleApproxError(AdpTriangle triangle, int subdivLevel)
         {
             Point3D limitSurfacePoint = EvaluateCentroidLimitPos(triangle, subdivLevel, out Point3D currentFlatCenter, out _);
-            return (currentFlatCenter - limitSurfacePoint).Abs();
+            double maxErr = (currentFlatCenter - limitSurfacePoint).Abs();
+
+            for (int i = 0; i < 3; i++)
+            {
+                AdpVertex v = _adpVertices[triangle.Vertices[i]];
+                double cornerErr = v.GetPos(subdivLevel).DistanceTo(v.LimitPos);
+                if (cornerErr > maxErr) maxErr = cornerErr;
+            }
+
+            return maxErr;
         }
 
         /// <summary>
-        /// Compute a discrete curvature measurement as the angle between the current triangle normal
-        /// and the triangle normal computed from limit positions (in radians).
+        /// Compute discrete local curvature as the maximum dihedral angle (in radians) between
+        /// this triangle's face normal and the face normals of its adjacent active triangles.
         /// </summary>
         private double ComputeTriangleCurvatureAngle(AdpTriangle triangle, int subdivLevel)
         {
@@ -747,32 +756,35 @@ namespace Framework
             Point3D c1 = _adpVertices[triangle.Vertices[1]].GetPos(subdivLevel);
             Point3D c2 = _adpVertices[triangle.Vertices[2]].GetPos(subdivLevel);
 
-            Point3D l0 = _adpVertices[triangle.Vertices[0]].LimitPos;
-            Point3D l1 = _adpVertices[triangle.Vertices[1]].LimitPos;
-            Point3D l2 = _adpVertices[triangle.Vertices[2]].LimitPos;
-
-            double ux = c1.X - c0.X, uy = c1.Y - c0.Y, uz = c1.Z - c0.Z;
-            double vx = c2.X - c0.X, vy = c2.Y - c0.Y, vz = c2.Z - c0.Z;
-            double nx = uy * vz - uz * vy;
-            double ny = uz * vx - ux * vz;
-            double nz = ux * vy - uy * vx;
-            double lenN = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-
-            double uxL = l1.X - l0.X, uyL = l1.Y - l0.Y, uzL = l1.Z - l0.Z;
-            double vxL = l2.X - l0.X, vyL = l2.Y - l0.Y, vzL = l2.Z - l0.Z;
-            double nxL = uyL * vzL - uzL * vyL;
-            double nyL = uzL * vxL - uxL * vzL;
-            double nzL = uxL * vyL - uyL * vxL;
-            double lenNL = Math.Sqrt(nxL * nxL + nyL * nyL + nzL * nzL);
-
+            Point3D nSelf = (c1 - c0).CrossProduct(c2 - c0);
+            double lenSelf = nSelf.Abs();
             const double eps = 1e-12;
-            if (lenN < eps || lenNL < eps) return 0.0;
+            if (lenSelf < eps) return 0.0;
 
-            double dot = nx * nxL + ny * nyL + nz * nzL;
-            double cos = dot / (lenN * lenNL);
-            if (cos > 1.0) cos = 1.0;
-            if (cos < -1.0) cos = -1.0;
-            return Math.Abs(Math.Acos(cos));
+            double maxAngle = 0.0;
+            for (int i = 0; i < 3; i++)
+            {
+                AdpTriangle adj = triangle.Neighbors[i];
+                if (adj == null || !adj.IsActive) continue;
+
+                int adjLevel = adj.Generation / 2;
+                Point3D a0 = _adpVertices[adj.Vertices[0]].GetPos(adjLevel);
+                Point3D a1 = _adpVertices[adj.Vertices[1]].GetPos(adjLevel);
+                Point3D a2 = _adpVertices[adj.Vertices[2]].GetPos(adjLevel);
+
+                Point3D nAdj = (a1 - a0).CrossProduct(a2 - a0);
+                double lenAdj = nAdj.Abs();
+                if (lenAdj < eps) continue;
+
+                double cos = nSelf.DotProduct(nAdj) / (lenSelf * lenAdj);
+                if (cos > 1.0) cos = 1.0;
+                if (cos < -1.0) cos = -1.0;
+
+                double angle = Math.Acos(cos);
+                if (angle > maxAngle) maxAngle = angle;
+            }
+
+            return maxAngle;
         }
 
         /// <summary>

@@ -466,25 +466,43 @@ namespace Framework
         }
 
         /// <summary>
-        /// Computes the angle in radians between the triangle's current face normal and its limit face normal.
+        /// Computes discrete local curvature as the maximum dihedral angle (in radians) between
+        /// this triangle's face normal and the face normals of its smooth adjacent triangles.
         /// </summary>
         private double ComputeTriangleCurvatureAngle(RedGreenTriangulation.RedTriangle tri, Point3D c0, Point3D c1, Point3D c2)
         {
-            Point3D l0 = _vertices[tri.Vertices[0]].LimitPos;
-            Point3D l1 = _vertices[tri.Vertices[1]].LimitPos;
-            Point3D l2 = _vertices[tri.Vertices[2]].LimitPos;
+            Point3D nSelf = (c1 - c0).CrossProduct(c2 - c0);
+            double lenSelf = nSelf.Abs();
+            const double eps = 1e-12;
+            if (lenSelf < eps) return 0.0;
 
-            Point3D nCurr = (c1 - c0).CrossProduct(c2 - c0);
-            Point3D nLim = (l1 - l0).CrossProduct(l2 - l0);
+            double maxAngle = 0.0;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                var edge = tri.Edges[slot];
+                if (edge == null || edge.IsBoundary || edge.IsSharp) continue;
 
-            double lenC = nCurr.Abs();
-            double lenL = nLim.Abs();
-            if (lenC < 1e-12 || lenL < 1e-12) return 0.0;
+                var adj = (edge.TriA == tri) ? edge.TriB : edge.TriA;
+                if (adj == null) continue;
 
-            double cos = nCurr.DotProduct(nLim) / (lenC * lenL);
-            if (cos > 1.0) cos = 1.0;
-            if (cos < -1.0) cos = -1.0;
-            return Math.Abs(Math.Acos(cos));
+                int adjLevel = adj.Level;
+                Point3D a0 = _vertices[adj.Vertices[0]].GetPos(adjLevel);
+                Point3D a1 = _vertices[adj.Vertices[1]].GetPos(adjLevel);
+                Point3D a2 = _vertices[adj.Vertices[2]].GetPos(adjLevel);
+
+                Point3D nAdj = (a1 - a0).CrossProduct(a2 - a0);
+                double lenAdj = nAdj.Abs();
+                if (lenAdj < eps) continue;
+
+                double cos = nSelf.DotProduct(nAdj) / (lenSelf * lenAdj);
+                if (cos > 1.0) cos = 1.0;
+                if (cos < -1.0) cos = -1.0;
+
+                double angle = Math.Acos(cos);
+                if (angle > maxAngle) maxAngle = angle;
+            }
+
+            return maxAngle;
         }
 
         /// <summary>
@@ -502,6 +520,16 @@ namespace Framework
             {
                 mesh.points[i] = _vertices[i].LimitPos;
             }
+
+            // Preserve sharp crease edges on unsplit leaf edges for downstream limit evaluation
+            HashSet<long> sharpEdges = new HashSet<long>();
+            foreach (var edge in _triangulation.Edges)
+            {
+                if (edge.IsSharp && edge.MidpointVertex == -1)
+                    sharpEdges.Add(CornerTable.GetEdgeKey(edge.V1, edge.V2));
+            }
+            if (sharpEdges.Count > 0)
+                mesh.SetSharpEdges(sharpEdges);
 
             mesh.RebuildTopology();
             mesh.normals = LoopUniformSubdivider.ComputeLimitNormals(mesh);

@@ -32,6 +32,38 @@ namespace OpenGLRenderer
             }
         }
 
+        /// <summary>Opens the modal side-by-side comparison viewer window with synchronized cameras.</summary>
+        public void ShowComparisonWindow(
+            TriangleMesh[] leftMeshes,
+            string[] leftLabels,
+            string leftTitle,
+            TriangleMesh[] rightMeshes,
+            string[] rightLabels,
+            string rightTitle,
+            string comparisonSummary = null,
+            int initialStepIndex = 0)
+        {
+            if (leftMeshes == null || leftMeshes.Length == 0)
+                throw new ArgumentException("At least one left mesh must be provided for comparison.", nameof(leftMeshes));
+            if (rightMeshes == null || rightMeshes.Length == 0)
+                throw new ArgumentException("At least one right mesh must be provided for comparison.", nameof(rightMeshes));
+
+            using (var viewer = new ComparisonViewerForm(
+                leftMeshes,
+                leftLabels,
+                leftTitle,
+                rightMeshes,
+                rightLabels,
+                rightTitle,
+                comparisonSummary,
+                initialStepIndex,
+                BackgroundColor,
+                WindowTitle))
+            {
+                viewer.ShowDialog();
+            }
+        }
+
         public void Dispose()
         {
         }
