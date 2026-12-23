@@ -94,11 +94,31 @@ namespace Client
             string adpCriteriaName,
             double adpThreshold)
         {
+            return RunDetailedExperiment(
+                originalMesh, modelName, isUniform, uniLevels,
+                showRotated, showSplit, adpCriteriaIdx, adpCriteriaName, adpThreshold,
+                out _);
+        }
+
+        public static List<TriangleMesh> RunDetailedExperiment(
+            TriangleMesh originalMesh,
+            string modelName,
+            bool isUniform,
+            int uniLevels,
+            bool showRotated,
+            bool showSplit,
+            int adpCriteriaIdx,
+            string adpCriteriaName,
+            double adpThreshold,
+            out List<string> stepLabels)
+        {
             List<TriangleMesh> meshSeq = new List<TriangleMesh>();
+            stepLabels = new List<string>();
             List<ExperimentStep> history = new List<ExperimentStep>();
 
             // 1. Initial State
             meshSeq.Add(originalMesh);
+            stepLabels.Add("Original");
 
             ErrorMetrics initialErrors = CalculateGeometricErrors(originalMesh);
             history.Add(new ExperimentStep
@@ -141,6 +161,7 @@ namespace Client
                     {
                         TriangleMesh splitOnly = uniform.Subdivide(current, enableBoundarySplit: false, performFlip: false);
                         meshSeq.Add(splitOnly);
+                        stepLabels.Add($"L{i}.0 Split");
                     }
 
                     // B. First Half-Step (Rotation)
@@ -149,6 +170,7 @@ namespace Client
                     if (showRotated)
                     {
                         meshSeq.Add(step1);
+                        stepLabels.Add($"L{i}.5 (Rotated)");
 
                         globalStepCounter++;
                         ErrorMetrics err1 = CalculateGeometricErrors(step1);
@@ -172,11 +194,13 @@ namespace Client
                     {
                         TriangleMesh splitOnly2 = uniform.Subdivide(step1, enableBoundarySplit: true, performFlip: false);
                         meshSeq.Add(splitOnly2);
+                        stepLabels.Add($"L{i}.5 Split");
                     }
 
                     // D. Second Half-Step (Full Refinement)
                     TriangleMesh step2 = uniform.Subdivide(step1, enableBoundarySplit: true, performFlip: true);
                     meshSeq.Add(step2);
+                    stepLabels.Add($"L{i + 1}.0 (Full)");
 
                     current = step2;
                     globalStepCounter++;
@@ -201,6 +225,7 @@ namespace Client
                 TriangleMesh limit = current.DeepCopy();
                 limit.SnapSqrt3();
                 meshSeq.Add(limit);
+                stepLabels.Add("Limit Surface");
             }
             else
             {
@@ -237,10 +262,12 @@ namespace Client
                 Console.WriteLine($"   Avg Error: {finalErrors.AvgError:F6}");
 
                 meshSeq.Add(res);
+                stepLabels.Add($"Adaptive ({adpCriteriaName})");
 
                 TriangleMesh limit = res.DeepCopy();
                 limit.SnapSqrt3();
                 meshSeq.Add(limit);
+                stepLabels.Add("Limit Surface");
             }
 
             // --- VALIDATION AND CONCLUSION ---

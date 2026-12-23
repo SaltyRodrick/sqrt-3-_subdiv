@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using Framework;
-using MeshBrowser.SlimDXRenderer;
+using OpenGLRenderer;
 
 namespace Client
 {
@@ -341,9 +341,10 @@ namespace Client
             // Final Absolute Threshold passed to logic
             double adpAbsoluteThreshold = factor * diag;
 
-            var task = System.Threading.Tasks.Task.Factory.StartNew<List<TriangleMesh>>(() =>
+            var task = System.Threading.Tasks.Task.Factory.StartNew<Tuple<List<TriangleMesh>, List<string>>>(() =>
             {
-                return Experiments.RunDetailedExperiment(
+                List<string> labels;
+                List<TriangleMesh> seq = Experiments.RunDetailedExperiment(
                     meshOriginal,
                     selectedModelName,
                     isUniform,
@@ -352,8 +353,10 @@ namespace Client
                     showSplit,
                     adpIdx,
                     adpName,
-                    adpAbsoluteThreshold
+                    adpAbsoluteThreshold,
+                    out labels
                 );
+                return Tuple.Create(seq, labels);
             });
 
             task.ContinueWith(t =>
@@ -369,7 +372,8 @@ namespace Client
                 }
                 else
                 {
-                    List<TriangleMesh> meshSeq = t.Result;
+                    List<TriangleMesh> meshSeq = t.Result.Item1;
+                    List<string> stepLabels = t.Result.Item2;
                     foreach (var mesh in meshSeq) mesh.CompactForVisualization();
 
                     GC.Collect();
@@ -379,19 +383,20 @@ namespace Client
                     this.Hide();
                     try
                     {
-                        SlimDXRenderer renderer = new SlimDXRenderer();
-                        renderer.ShowColorAttribute = true;
-                        renderer.ShowRenderWindow(meshSeq.ToArray());
-                        if (renderer is IDisposable d) d.Dispose();
+                        using (OpenGLMeshRenderer renderer = new OpenGLMeshRenderer())
+                        {
+                            renderer.WindowTitle = $"Sqrt(3) Subdivision — {selectedModelName}";
+                            renderer.ShowRenderWindow(meshSeq.ToArray(), stepLabels.ToArray());
+                        }
                     }
                     catch (Exception ex)
                     {
                         MessageBox.Show($"Renderer Error: {ex.Message}", "Visualizer Crash", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        this.Show();
                     }
                     finally
                     {
-                        Application.Restart();
+                        this.Show();
+                        this.Activate();
                     }
                 }
             }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());

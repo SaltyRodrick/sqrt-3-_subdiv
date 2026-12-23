@@ -23,14 +23,8 @@ namespace Framework
         /// <summary> Per-vertex normals, typically used for visualization of limit surfaces.</summary>
         public Point3D[] normals;
 
-        /// <summary> Per-vertex colors, used e.g. for curvature or Laplacian visualization.</summary>
-        public ColorRGBA[] colors;
-
         /// <summary> Auxiliary per-vertex vectors used for visualization</summary>
         public Point3D[] vectors;
-
-        /// <summary> Cached axis-aligned bounding box of the mesh. </summary>
-        private BoundingBox boundingBox;
 
 
 
@@ -51,21 +45,6 @@ namespace Framework
         // --- PROPERTIES ---
 
         /// <summary>
-        /// Gets or sets the axis-aligned bounding box of the mesh.
-        /// If not explicitly set, it is computed from vertex positions on demand.
-        /// </summary>
-        public BoundingBox BoundingBox
-        {
-            get
-            {
-                if (boundingBox == null && points != null)
-                    boundingBox = new BoundingBox(this.points);
-                return boundingBox;
-            }
-            set { boundingBox = value; }
-        }
-
-        /// <summary>
         /// Gets or sets vertex positions.
         /// </summary>
         public Point3D[] Points { get { return points; } set { points = value; } }
@@ -74,11 +53,6 @@ namespace Framework
         /// Gets or sets triangle indices.
         /// </summary>
         public Triangle[] Triangles { get { return triangles; } set { triangles = value; } }
-
-        /// <summary>
-        /// Gets or sets per-vertex colors.
-        /// </summary>
-        public ColorRGBA[] Colors { get { return colors; } set { colors = value; } }
 
         /// <summary>
         /// Gets or sets per-vertex normals.
@@ -109,7 +83,6 @@ namespace Framework
             TriangleMesh result = new TriangleMesh();
             if (this.points != null) result.points = (Point3D[])this.points.Clone();
             if (this.triangles != null) result.triangles = (Triangle[])this.triangles.Clone();
-            if (this.colors != null) result.colors = (ColorRGBA[])this.colors.Clone();
             result.sharpEdges = new HashSet<long>(this.sharpEdges);
             return result;
         }
@@ -241,13 +214,12 @@ namespace Framework
         /// <summary>
         /// Removes topological data (CornerTable, SharpEdges) and auxiliary structures 
         /// to free up memory before passing the mesh to the renderer.
-        /// The renderer only needs Points, Normals, Colors, and Triangles.
+        /// The renderer only needs Points, Normals, and Triangles.
         /// </summary>
         public void CompactForVisualization()
         {
             this.topology = null;
             this.sharpEdges = null;
-            this.boundingBox = null;
         }
 
 
