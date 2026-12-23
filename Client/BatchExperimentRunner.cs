@@ -135,7 +135,7 @@ namespace Client
         private void RunAdaptiveBatch()
         {
             Console.WriteLine("Processing Adaptive Subdivision...");
-            AdaptiveSubdivider adaptive = new AdaptiveSubdivider();
+            Sqrt3AdaptiveSubdivider adaptive = new Sqrt3AdaptiveSubdivider();
 
             // Safety limit
             int maxIterSafe = 10;
@@ -335,7 +335,7 @@ namespace Client
                 dataAvgErr[modelName] = new List<double>();
                 dataTime[modelName] = new List<double>();
 
-                UniformSubdivider uniform = new UniformSubdivider();
+                Sqrt3UniformSubdivider uniform = new Sqrt3UniformSubdivider();
 
                 Console.WriteLine($"  -> Model: {modelName} (Start Tris: {current.triangles.Length})");
 

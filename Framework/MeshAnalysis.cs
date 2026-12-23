@@ -58,7 +58,7 @@ namespace Framework
                     Point3D p = mesh.points[vertexIndex];
                     Point3D n1 = mesh.points[sharpNeighbours[0]];
                     Point3D n2 = mesh.points[sharpNeighbours[1]];
-                    return SubdividerBase.CalculateBoundaryLimitPos(n1, p, n2); // tri-point boundary mask
+                    return Sqrt3SubdividerBase.CalculateBoundaryLimitPos(n1, p, n2); // tri-point boundary mask
                 }
                 else // Corner (>2 edges)
                 {
@@ -67,7 +67,7 @@ namespace Framework
 
                     Point3D sumNeighbourss = new Point3D();
                     foreach (int nb in neighbourss) sumNeighbourss += mesh.points[nb];
-                    return SubdividerBase.CalculateLimitInteriorPos(mesh.points[vertexIndex], sumNeighbourss, ns);
+                    return Sqrt3SubdividerBase.CalculateLimitInteriorPos(mesh.points[vertexIndex], sumNeighbourss, ns);
                 }
             }
 
@@ -78,7 +78,7 @@ namespace Framework
                 Point3D p = mesh.points[vertexIndex];
                 Point3D n1 = mesh.points[boundaryNeighbours[0]];
                 Point3D n2 = mesh.points[boundaryNeighbours[1]];
-                return SubdividerBase.CalculateBoundaryLimitPos(n1, p, n2); // same boundary limit mask
+                return Sqrt3SubdividerBase.CalculateBoundaryLimitPos(n1, p, n2); // same boundary limit mask
             }
 
             // 3) Interior vertex: use valence-dependent limit formula
@@ -89,7 +89,7 @@ namespace Framework
             Point3D sumNeighbours = new Point3D();
             foreach (int nb in neighbours) sumNeighbours += mesh.points[nb]; // accumulate neighbour positions
 
-            return SubdividerBase.CalculateLimitInteriorPos(mesh.points[vertexIndex], sumNeighbours, n);
+            return Sqrt3SubdividerBase.CalculateLimitInteriorPos(mesh.points[vertexIndex], sumNeighbours, n);
         }
 
         /// <summary>

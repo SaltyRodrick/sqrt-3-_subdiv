@@ -10,7 +10,7 @@ namespace Framework
     /// </summary>
     public class CornerTable
     {
-        // --- PUBLIC DATA (ke zbytku systému) ---
+        // --- PUBLIC DATA ---
         /// <summary> Maps corner index -> vertex index (length = 3 * triangleCount).</summary>
         public int[] cornerVertex;
 

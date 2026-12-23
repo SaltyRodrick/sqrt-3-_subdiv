@@ -1,17 +1,33 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace Framework
 {
+    /// <summary>
+    /// Represents a 3D point or vector in double precision with standard vector algebra operators.
+    /// </summary>
     public struct Point3D
     {
+        // --- CONSTANTS & FIELDS ---
+
+        /// <summary>Tolerance threshold used for floating-point coordinate comparisons.</summary>
         public const double EPSILON = double.Epsilon * 3;
 
+        /// <summary>X coordinate.</summary>
         public double X;
+
+        /// <summary>Y coordinate.</summary>
         public double Y;
+
+        /// <summary>Z coordinate.</summary>
         public double Z;
 
+        // --- INDEXER ---
+
+        /// <summary>
+        /// Gets or sets a coordinate component by dimension index (0 = X, 1 = Y, 2 = Z).
+        /// </summary>
+        /// <param name="index">Coordinate index in range 0..2.</param>
+        /// <returns>The coordinate value at the specified index.</returns>
         public double this[int index]
         {
             get
@@ -36,6 +52,14 @@ namespace Framework
             }
         }
 
+        // --- CONSTRUCTORS ---
+
+        /// <summary>
+        /// Initializes a new <see cref="Point3D"/> from explicit coordinates.
+        /// </summary>
+        /// <param name="x">X coordinate.</param>
+        /// <param name="y">Y coordinate.</param>
+        /// <param name="z">Z coordinate.</param>
         public Point3D(double x, double y, double z)
         {
             X = x;
@@ -43,6 +67,10 @@ namespace Framework
             Z = z;
         }
 
+        /// <summary>
+        /// Initializes a new <see cref="Point3D"/> from an array of at least three coordinates.
+        /// </summary>
+        /// <param name="position">Coordinate array containing at least X, Y, and Z.</param>
         public Point3D(params double[] position)
         {
             if (position.Length < 3)
@@ -57,18 +85,22 @@ namespace Framework
             }
         }
 
-        public double Abs()
-        {
-            return Math.Sqrt(X * X + Y * Y + Z * Z);
-        }
+        // --- OBJECT OVERRIDES ---
 
-        #region Overriden methods of the class Object
-
-        override public string ToString()
+        /// <summary>
+        /// Returns a formatted string representation of the point coordinates.
+        /// </summary>
+        public override string ToString()
         {
             return "Point3D: [" + X + "; " + Y + "; " + Z + "]";
         }
 
+        /// <summary>
+        /// Compares two objects for approximate coordinate equality within <see cref="EPSILON"/>.
+        /// </summary>
+        /// <param name="a">First object.</param>
+        /// <param name="b">Second object.</param>
+        /// <returns>True if both objects are <see cref="Point3D"/> instances with matching coordinates.</returns>
         public static new bool Equals(object a, object b)
         {
             if (a.GetType() != typeof(Point3D) || b.GetType() != typeof(Point3D))
@@ -79,157 +111,152 @@ namespace Framework
                 && Math.Abs(((Point3D)a).Z - ((Point3D)b).Z) <= Point3D.EPSILON;
         }
 
+        /// <summary>
+        /// Determines whether the specified object is equal to this point.
+        /// </summary>
+        /// <param name="obj">Object to compare against.</param>
+        /// <returns>True if equal within <see cref="EPSILON"/>; otherwise false.</returns>
         public override bool Equals(object obj)
         {
             return Point3D.Equals(this, obj);
         }
 
+        /// <summary>
+        /// Returns a hash code combining all three coordinates.
+        /// </summary>
         public override int GetHashCode()
         {
             return this.X.GetHashCode() ^ this.Y.GetHashCode() ^ this.Z.GetHashCode();
         }
 
-        #endregion
-
-        #region Operators
+        // --- OPERATORS ---
 
         /// <summary>
-        /// The equality operator (==) returns true if the values of its operands are equal, false otherwise.
+        /// Equality operator comparing two points within <see cref="EPSILON"/>.
         /// </summary>
-        /// <param name="a">First operand.</param>
-        /// <param name="b">Second operand.</param>
-        /// <returns>True if the values of operands are equal, false otherwise.</returns>
         public static bool operator ==(Point3D a, Point3D b)
         {
             return Point3D.Equals(a, b);
         }
 
         /// <summary>
-        /// The inequality operator (!=) returns false if its operands are equal, true otherwise.
+        /// Inequality operator comparing two points.
         /// </summary>
-        /// <param name="a">First operand.</param>
-        /// <param name="b">Second operand.</param>
-        /// <returns>False if the values of operands are equal, true otherwise.</returns>
         public static bool operator !=(Point3D a, Point3D b)
         {
             return !(a == b);
         }
 
         /// <summary>
-        /// Addition of two points.
+        /// Component-wise addition of two points/vectors.
         /// </summary>
-        /// <param name="a">First operand.</param>
-        /// <param name="b">Second operand.</param>
-        /// <returns>Resulting sum (a + b).</returns>
         public static Point3D operator +(Point3D a, Point3D b)
         {
-            return (new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
+            return new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
         }
 
         /// <summary>
-        /// Subtraction of two points.
+        /// Component-wise subtraction of two points/vectors.
         /// </summary>
-        /// <param name="a">First operand.</param>
-        /// <param name="b">Second operand.</param>
-        /// <returns>Resulting difference (a - b).</returns>
         public static Point3D operator -(Point3D a, Point3D b)
         {
-            return (new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
+            return new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         }
 
         /// <summary>
-        /// Sign inverse of a point.
+        /// Unary negation of a vector.
         /// </summary>
-        /// <param name="p">Operand.</param>
-        /// <returns>Resulting point.</returns>
         public static Point3D operator -(Point3D p)
         {
-            return (new Point3D(-p.X, -p.Y, -p.Z));
+            return new Point3D(-p.X, -p.Y, -p.Z);
         }
 
         /// <summary>
-        /// Multiplication by constant number.
+        /// Multiplies a vector by a scalar.
         /// </summary>
-        /// <param name="p">Point to be multiplied.</param>
-        /// <param name="m">multiplicator.</param>
-        /// <returns>Resulting point (m*p.x, m*p.y, m*p.z)</returns>
         public static Point3D operator *(Point3D p, double m)
         {
-            return (new Point3D(p.X * m, p.Y * m, p.Z * m));
+            return new Point3D(p.X * m, p.Y * m, p.Z * m);
         }
 
         /// <summary>
-        /// Multiplication by a scalar.
+        /// Multiplies a scalar by a vector.
         /// </summary>
-        /// <param name="p">Point to be multiplied.</param>
-        /// <param name="m">Multiplicator.</param>
-        /// <returns>Resulting point (m*p.x, m*p.y, m*p.z).</returns>
         public static Point3D operator *(double m, Point3D p)
         {
-            return (new Point3D(p.X * m, p.Y * m, p.Z * m));
+            return new Point3D(p.X * m, p.Y * m, p.Z * m);
         }
 
         /// <summary>
-        /// Division by a scalar.
+        /// Divides a vector by a scalar.
         /// </summary>
-        /// <param name="p">Point to be divided.</param>
-        /// <param name="m">Divider.</param>
-        /// <returns>Resulting point (p.x/m, p.y/m, p.z/m).</returns>
         public static Point3D operator /(Point3D p, double m)
         {
-            return (new Point3D(p.X / m, p.Y / m, p.Z / m));
+            return new Point3D(p.X / m, p.Y / m, p.Z / m);
         }
 
-        #endregion
-
-        #region Operations
+        // --- VECTOR OPERATIONS ---
 
         /// <summary>
-        /// Returns euclidean distance between two points.
+        /// Computes the Euclidean norm (length) of this vector.
         /// </summary>
-        /// <param name="p">Argument point to which distance will be computed.</param>
-        /// <returns>Euclidean distance between the points.</returns>
+        /// <returns>The vector magnitude.</returns>
+        public double Abs()
+        {
+            return Math.Sqrt(X * X + Y * Y + Z * Z);
+        }
+
+        /// <summary>
+        /// Returns the Euclidean distance between this point and another point.
+        /// </summary>
+        /// <param name="p">Target point.</param>
+        /// <returns>Euclidean distance between the two points.</returns>
         public double DistanceTo(Point3D p)
         {
-            return (Math.Sqrt((p.X - this.X) * (p.X - this.X) + (p.Y - this.Y) * (p.Y - this.Y) + (p.Z - this.Z) * (p.Z - this.Z)));
+            return Math.Sqrt((p.X - this.X) * (p.X - this.X) + (p.Y - this.Y) * (p.Y - this.Y) + (p.Z - this.Z) * (p.Z - this.Z));
         }
 
         /// <summary>
-        /// Returns squared euclidean distance between two points
-        /// (is slightly faster than the DistanceTo function as no square root is computed),
+        /// Returns the squared Euclidean distance between this point and another point.
         /// </summary>
-        /// <param name="p">Argument point to which distance will be computed.</param>
-        /// <returns>Square euclidean distance between the points.</returns>
+        /// <param name="p">Target point.</param>
+        /// <returns>Squared Euclidean distance.</returns>
         public double SquareDistanceTo(Point3D p)
         {
-            return ((p.X - this.X) * (p.X - this.X) + (p.Y - this.Y) * (p.Y - this.Y) + (p.Z - this.Z) * (p.Z - this.Z));
+            return (p.X - this.X) * (p.X - this.X) + (p.Y - this.Y) * (p.Y - this.Y) + (p.Z - this.Z) * (p.Z - this.Z);
         }
 
         /// <summary>
-        /// Returns the dot product of two points.
+        /// Computes the dot product of this vector and another vector.
         /// </summary>
-        /// <param name="arg">Second argument of the dot product operation.</param>
-        /// <returns>Scalar value of this.arg.</returns>
+        /// <param name="arg">Second operand vector.</param>
+        /// <returns>Scalar dot product.</returns>
         public double DotProduct(Point3D arg)
         {
-            return (this.X * arg.X + this.Y * arg.Y + this.Z * arg.Z);
+            return this.X * arg.X + this.Y * arg.Y + this.Z * arg.Z;
         }
 
         /// <summary>
-        /// Returns the cross product of two points.
+        /// Computes the cross product of this vector and another vector.
         /// </summary>
-        /// <param name="arg">Second argument of the cross product operation.</param>
-        /// <returns>Point3D representing the resulting vector.</returns>
+        /// <param name="arg">Second operand vector.</param>
+        /// <returns>Vector perpendicular to both operands.</returns>
         public Point3D CrossProduct(Point3D arg)
         {
-            return (new Point3D(this.Y * arg.Z - this.Z * arg.Y, this.Z * arg.X - this.X * arg.Z, this.X * arg.Y - this.Y * arg.X));
+            return new Point3D(
+                this.Y * arg.Z - this.Z * arg.Y,
+                this.Z * arg.X - this.X * arg.Z,
+                this.X * arg.Y - this.Y * arg.X);
         }
 
-        #endregion
-
+        /// <summary>
+        /// Legacy alias for <see cref="DotProduct(Point3D)"/>.
+        /// </summary>
+        /// <param name="arg">Second operand vector.</param>
+        /// <returns>Scalar dot product.</returns>
         public double dotProduct(Point3D arg)
         {
-            return (this.X * arg.X + this.Y * arg.Y + this.Z * arg.Z);
+            return this.X * arg.X + this.Y * arg.Y + this.Z * arg.Z;
         }
     }
 }

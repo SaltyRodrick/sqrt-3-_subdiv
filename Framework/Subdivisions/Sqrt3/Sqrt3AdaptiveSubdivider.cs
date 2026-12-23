@@ -5,17 +5,11 @@ using System.Linq;
 namespace Framework
 {
     /// <summary>
-    /// Adaptive implementation of the √3 subdivision strategy.
-    /// 
-    /// Implements Kobbelt's adaptive √3-subdivision algorithm with:
-    /// - Generation-based recursive balancing (even generation 2m = subdivision level M_m;
-    ///   odd generation 2m+1 = intermediate post-split triangle awaiting edge flip).
-    /// - Exact multi-step smoothing for interior vertices (Eq. 8) and cubic B-spline
-    ///   boundaries (derived from Eq. 9, convergence factor (1/9)^r per boundary tri-section).
-    /// - Order-independent cubic B-spline boundary spans tracked per boundary edge,
-    ///   with side-edge flips during boundary tri-section (Fig. 8).
+    /// Adaptive √3-subdivision using a generation-balanced triangle hierarchy.
+    /// Selectively refines triangles based on an adaptive criterion while keeping boundary
+    /// curves smooth via tracked cubic B-spline spans and side-edge flips.
     /// </summary>
-    public class AdaptiveSubdivider : SubdividerBase
+    public class Sqrt3AdaptiveSubdivider : Sqrt3SubdividerBase
     {
         /// <summary>
         /// Enumeration of supported adaptive subdivision stopping criteria.
@@ -49,6 +43,14 @@ namespace Framework
             public readonly Point3D P3;
             public readonly int BoundaryLevel;
 
+            /// <summary>
+            /// Initializes a new cubic B-spline boundary span from four control points at a given boundary level.
+            /// </summary>
+            /// <param name="p0">Predecessor control point before the edge start.</param>
+            /// <param name="p1">Start control point of the boundary edge.</param>
+            /// <param name="p2">End control point of the boundary edge.</param>
+            /// <param name="p3">Successor control point after the edge end.</param>
+            /// <param name="boundaryLevel">Boundary tri-section level (each level equals two √3 half-steps).</param>
             public BoundarySpan(Point3D p0, Point3D p1, Point3D p2, Point3D p3, int boundaryLevel)
             {
                 P0 = p0;
@@ -77,6 +79,15 @@ namespace Framework
             /// <summary>True if the vertex lies on a boundary or sharp crease governed by cubic B-spline tri-section.</summary>
             public bool IsBoundary;
 
+            /// <summary>
+            /// Initializes a new adaptive vertex record.
+            /// </summary>
+            /// <param name="index">Vertex index in the adaptive vertex list.</param>
+            /// <param name="original">Position at creation time.</param>
+            /// <param name="limit">Precomputed analytical limit position.</param>
+            /// <param name="creationSubdivLevel">Subdivision level m when the vertex was created.</param>
+            /// <param name="alpha">Valence-dependent relaxation coefficient α (interior vertices).</param>
+            /// <param name="isBoundary">True if governed by cubic B-spline boundary rules.</param>
             public AdpVertex(int index, Point3D original, Point3D limit, int creationSubdivLevel, double alpha, bool isBoundary)
             {
                 Index = index;
@@ -94,8 +105,7 @@ namespace Framework
             {
                 if (IsBoundary)
                 {
-                    // Boundary vertices only move on every second √3-step (tri-section: 2b -> 2b+2).
-                    // Eigenanalysis of Eq. (9) gives S_b^r(p) = (1/9)^r * p + (1 - (1/9)^r) * p_inf.
+                    // Boundary vertices advance only on every second √3-step (boundary tri-section)
                     int boundarySteps = (subdivLevel / 2) - (CreationSubdivLevel / 2);
                     if (boundarySteps <= 0) return OriginalPos;
 
@@ -104,7 +114,7 @@ namespace Framework
                 }
                 else
                 {
-                    // Interior multi-step rule (Kobbelt Eq. 8): S^m(p) = (2/3 - alpha)^m * p + (1 - (2/3 - alpha)^m) * p_inf
+                    // Interior multi-step interpolation toward the limit position
                     int stepsSinceCreation = subdivLevel - CreationSubdivLevel;
                     if (stepsSinceCreation <= 0) return OriginalPos;
 
@@ -132,6 +142,11 @@ namespace Framework
             /// <summary>True if the triangle is a leaf in the current adaptive hierarchy.</summary>
             public bool IsActive = true;
 
+            /// <summary>
+            /// Returns the local neighbor slot (0..2) pointing to <paramref name="target"/>, or -1 if not found.
+            /// </summary>
+            /// <param name="target">Adjacent triangle to locate.</param>
+            /// <returns>Neighbor slot index 0..2, or -1 if not adjacent.</returns>
             public int GetNeighborIndex(AdpTriangle target)
             {
                 if (Neighbors[0] == target) return 0;
@@ -140,6 +155,8 @@ namespace Framework
                 return -1;
             }
         }
+
+        // --- FIELDS ---
 
         private List<AdpVertex> _adpVertices;
         private List<AdpTriangle> _adpTriangles;
@@ -248,6 +265,14 @@ namespace Framework
             }
         }
 
+        /// <summary>
+        /// Finds the boundary neighbor of <paramref name="vertexId"/> other than <paramref name="excludedVertexId"/>
+        /// in the initial level-0 corner table.
+        /// </summary>
+        /// <param name="topology">Initial mesh corner table.</param>
+        /// <param name="vertexId">Target boundary vertex index.</param>
+        /// <param name="excludedVertexId">Adjacent boundary partner to exclude.</param>
+        /// <returns>The other boundary neighbor index, or -1 if unavailable.</returns>
         private static int GetInitialOtherBoundaryNeighbour(CornerTable topology, int vertexId, int excludedVertexId)
         {
             int[] bNbs = topology.GetBoundaryNeighbours(vertexId);
@@ -258,13 +283,8 @@ namespace Framework
         }
 
         /// <summary>
-        /// Iterative split processor (DFS) enforcing Kobbelt's balancing and look-ahead rules:
-        /// - Before splitting an even-generation triangle, all strictly older neighbors are split first.
-        /// - Even generation g = 4b (1st half-step): 1-to-3 centroid split; interior edges flip immediately
-        ///   when paired, boundary edges advance to g+2 without splitting the boundary polygon.
-        /// - Even generation g = 4b+2 (2nd half-step): interior triangles perform 1-to-3 split; boundary
-        ///   triangles perform cubic B-spline tri-section (Fig. 8) and flip side edges when paired.
-        /// - Odd generation g = 2m+1: trigger split on mate across Neighbors[0] to complete the edge flip.
+        /// Iteratively splits a triangle and any older neighbors required to maintain hierarchy balance.
+        /// Handles 1-to-3 centroid splits, boundary tri-sections on second half-steps, and edge flips.
         /// </summary>
         private void ProcessSplitIterative(AdpTriangle startTriangle)
         {
@@ -327,6 +347,13 @@ namespace Framework
             }
         }
 
+        // --- TOPOLOGY & GEOMETRY HELPERS ---
+
+        /// <summary>
+        /// Finds the strictly oldest active neighbor of <paramref name="triangle"/> (smallest generation &lt; triangle.Generation).
+        /// </summary>
+        /// <param name="triangle">Triangle whose adjacent neighbors are inspected.</param>
+        /// <returns>Oldest active neighbor with strictly smaller generation, or null if balanced.</returns>
         private static AdpTriangle FindOlderActiveNeighbor(AdpTriangle triangle)
         {
             AdpTriangle oldest = null;
@@ -342,6 +369,11 @@ namespace Framework
             return oldest;
         }
 
+        /// <summary>
+        /// Returns the first local edge slot (0..2) on <paramref name="triangle"/> that lies on an open boundary, or -1 if interior.
+        /// </summary>
+        /// <param name="triangle">Triangle to inspect.</param>
+        /// <returns>Boundary slot index 0..2, or -1 if no boundary edge exists.</returns>
         private static int FindBoundarySlot(AdpTriangle triangle)
         {
             for (int i = 0; i < 3; i++)
@@ -351,6 +383,15 @@ namespace Framework
             return -1;
         }
 
+        /// <summary>
+        /// Appends a new <see cref="AdpVertex"/> to the adaptive vertex list and returns its assigned index.
+        /// </summary>
+        /// <param name="originalPosition">Position at creation time.</param>
+        /// <param name="limitPosition">Precomputed analytical limit position.</param>
+        /// <param name="creationSubdivLevel">Subdivision level m when created.</param>
+        /// <param name="relaxationAlpha">Interior relaxation coefficient α.</param>
+        /// <param name="isBoundary">True if governed by cubic B-spline boundary rules.</param>
+        /// <returns>Index of the newly added vertex.</returns>
         private int AddVertex(Point3D originalPosition, Point3D limitPosition, int creationSubdivLevel, double relaxationAlpha, bool isBoundary)
         {
             int newIndex = _adpVertices.Count;
@@ -358,6 +399,12 @@ namespace Framework
             return newIndex;
         }
 
+        /// <summary>
+        /// Computes the geometric centroid of <paramref name="triangle"/> with vertices evaluated at <paramref name="subdivLevel"/>.
+        /// </summary>
+        /// <param name="triangle">Triangle to evaluate.</param>
+        /// <param name="subdivLevel">Subdivision level m at which to query vertex positions.</param>
+        /// <returns>Centroid position.</returns>
         private Point3D ComputeTriangleCenter(AdpTriangle triangle, int subdivLevel)
         {
             Point3D pos0 = _adpVertices[triangle.Vertices[0]].GetPos(subdivLevel);
@@ -366,6 +413,14 @@ namespace Framework
             return GetCentroid(pos0, pos1, pos2);
         }
 
+        /// <summary>
+        /// Factory helper that creates an active <see cref="AdpTriangle"/> with the given generation and vertex indices.
+        /// </summary>
+        /// <param name="generation">Refinement generation index.</param>
+        /// <param name="v0">First vertex index.</param>
+        /// <param name="v1">Second vertex index.</param>
+        /// <param name="v2">Third vertex index.</param>
+        /// <returns>Newly constructed active triangle.</returns>
         private static AdpTriangle CreateTriangle(int generation, int v0, int v1, int v2)
         {
             var tri = new AdpTriangle { Generation = generation };
@@ -375,6 +430,12 @@ namespace Framework
             return tri;
         }
 
+        /// <summary>
+        /// Returns the local corner index (0..2) inside <paramref name="tri"/> matching <paramref name="globalVertexIndex"/>, or -1.
+        /// </summary>
+        /// <param name="tri">Triangle to search.</param>
+        /// <param name="globalVertexIndex">Adaptive vertex index to locate.</param>
+        /// <returns>Local corner slot 0..2, or -1 if absent.</returns>
         private static int FindVertexIndex(AdpTriangle tri, int globalVertexIndex)
         {
             for (int i = 0; i < 3; i++)
@@ -390,7 +451,7 @@ namespace Framework
         {
             int nextLevel = subdivLevel + 1;
 
-            // Centroid is placed using the 3 corners at level m (Kobbelt Eq. 1)
+            // Centroid is placed using the 3 corners at the current level
             Point3D posA_m = _adpVertices[triangle.Vertices[0]].GetPos(subdivLevel);
             Point3D posB_m = _adpVertices[triangle.Vertices[1]].GetPos(subdivLevel);
             Point3D posC_m = _adpVertices[triangle.Vertices[2]].GetPos(subdivLevel);
@@ -474,7 +535,7 @@ namespace Framework
                 AdpTriangle mate = child.Neighbors[0];
                 if (mate == null)
                 {
-                    // In the 1st half-step (g % 4 == 0), the boundary polygon is not split (Kobbelt Sec. 5, Fig. 8)
+                    // In the 1st half-step the boundary polygon is not split yet
                     child.Generation = g + 2;
                 }
                 else if (mate.IsActive && mate.Generation == g + 1)
@@ -542,11 +603,8 @@ namespace Framework
         }
 
         /// <summary>
-        /// Splits a boundary triangle in the 2nd half-step (g % 4 == 2) via cubic B-spline tri-section (Kobbelt Eq. 9, Fig. 8):
-        /// - Inserts two new boundary vertices SA, SB computed strictly from the edge's tracked BoundarySpan.
-        /// - Creates one completed center boundary triangle (P, SA, SB) at generation g+2.
-        /// - Creates two side triangles (SA, P, A) and (SB, B, P) at odd generation g+1 with their bases
-        ///   on the original side edges (P->A and B->P), and immediately flips them with any paired neighbor of generation g+1.
+        /// Splits a boundary triangle on the second half-step via cubic B-spline tri-section,
+        /// producing one completed center boundary triangle and two side triangles ready for edge flips.
         /// </summary>
         private void SplitBoundaryEdge(AdpTriangle triangle, int boundarySlot)
         {
@@ -573,7 +631,7 @@ namespace Framework
                 span = new BoundarySpan(pA * 2.0 - pB, pA, pB, pB * 2.0 - pA, level / 2);
             }
 
-            // Evaluate all 6 cubic B-spline control points at boundary level b+1 from (P0, P1, P2, P3) using Eq. (9)
+            // Subdivide the local boundary span to obtain child control points and limit positions
             Point3D qm1 = CalculateBoundarySplitPos(span.P2, span.P1, span.P0);    // predecessor of A'
             Point3D q0  = CalculateBoundarySmoothingPos(span.P0, span.P1, span.P2); // A'
             Point3D q1  = CalculateBoundarySplitPos(span.P0, span.P1, span.P2);    // SA
@@ -581,7 +639,6 @@ namespace Framework
             Point3D q3  = CalculateBoundarySmoothingPos(span.P1, span.P2, span.P3); // B'
             Point3D q4  = CalculateBoundarySplitPos(span.P1, span.P2, span.P3);    // successor of B'
 
-            // Exact limit positions on the cubic B-spline curve: (prev + 4*curr + next) / 6 at level b+1
             Point3D limitSA = CalculateBoundaryLimitPos(q0, q1, q2);
             Point3D limitSB = CalculateBoundaryLimitPos(q1, q2, q3);
 
@@ -640,6 +697,8 @@ namespace Framework
             else if (nBP.IsActive && nBP.Generation == g + 1)
                 PerformEdgeFlip(tRight, nBP);
         }
+
+        // --- MESH REBUILD & ADAPTIVE CRITERIA ---
 
         /// <summary>
         /// Rebuild a TriangleMesh from current active adaptive triangles with vertices evaluated on the limit surface.
@@ -744,6 +803,13 @@ namespace Framework
             }
         }
 
+        /// <summary>
+        /// Replaces any neighbor pointer on <paramref name="sourceTriangle"/> referencing <paramref name="oldTarget"/>
+        /// with <paramref name="newTarget"/>.
+        /// </summary>
+        /// <param name="sourceTriangle">Triangle whose neighbor slots are updated (may be null).</param>
+        /// <param name="oldTarget">Previous neighbor reference to replace.</param>
+        /// <param name="newTarget">Replacement neighbor reference.</param>
         private static void UpdateNeighborReference(AdpTriangle sourceTriangle, AdpTriangle oldTarget, AdpTriangle newTarget)
         {
             if (sourceTriangle == null) return;

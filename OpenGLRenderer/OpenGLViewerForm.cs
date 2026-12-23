@@ -13,6 +13,8 @@ namespace OpenGLRenderer
     /// </summary>
     public sealed class OpenGLViewerForm : Form
     {
+        // --- FIELDS & UI CONTROLS ---
+
         private readonly TriangleMesh[] _meshes;
         private readonly string[] _stepLabels;
         private readonly GLViewportControl _viewport;
@@ -32,6 +34,9 @@ namespace OpenGLRenderer
 
         private bool _isSyncingUi;
 
+        // --- CONSTRUCTOR ---
+
+        /// <summary>Initializes the viewer window for a mesh sequence.</summary>
         public OpenGLViewerForm(
             TriangleMesh[] meshes,
             string[] stepLabels = null,
@@ -67,6 +72,8 @@ namespace OpenGLRenderer
             SyncUiFromViewport();
         }
 
+        // --- UI INITIALIZATION ---
+
         private static string[] BuildStepLabels(int count, string[] provided)
         {
             string[] labels = new string[count];
@@ -80,6 +87,7 @@ namespace OpenGLRenderer
             return labels;
         }
 
+        /// <summary>Builds the top toolbar controls.</summary>
         private void BuildToolbar()
         {
             _toolStrip = new ToolStrip
@@ -198,6 +206,7 @@ namespace OpenGLRenderer
             return btn;
         }
 
+        /// <summary>Builds the bottom status bar.</summary>
         private void BuildStatusBar()
         {
             _statusStrip = new StatusStrip
@@ -218,6 +227,8 @@ namespace OpenGLRenderer
             _statusStrip.Items.Add(_lblStepStats);
         }
 
+        // --- UI ACTIONS ---
+
         private static string FormatFillMode(RenderFillMode mode)
         {
             switch (mode)
@@ -229,6 +240,7 @@ namespace OpenGLRenderer
             }
         }
 
+        /// <summary>Updates toolbar labels and status bar counts from the viewport.</summary>
         private void SyncUiFromViewport()
         {
             _isSyncingUi = true;
@@ -277,6 +289,7 @@ namespace OpenGLRenderer
             _viewport.Invalidate();
         }
 
+        /// <summary>Saves a screenshot of the current viewport frame.</summary>
         private void SaveScreenshot()
         {
             using (Bitmap bmp = _viewport.CaptureScreenshot())
@@ -298,6 +311,8 @@ namespace OpenGLRenderer
                 }
             }
         }
+
+        // --- FREE-CAMERA INPUT ---
 
         protected override void OnKeyDown(KeyEventArgs e)
         {

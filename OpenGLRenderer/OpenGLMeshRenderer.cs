@@ -5,14 +5,18 @@ using Framework;
 namespace OpenGLRenderer
 {
     /// <summary>
-    /// Facade for displaying a sequence of <see cref="TriangleMesh"/> instances
-    /// in the custom OpenGL 3.3 Core viewer window.
+    /// Entry point for displaying a <see cref="TriangleMesh"/> sequence in the OpenGL viewer window.
     /// </summary>
     public sealed class OpenGLMeshRenderer : IDisposable
     {
+        // --- PROPERTIES ---
+
         public Color BackgroundColor { get; set; } = Color.FromArgb(36, 41, 51);
         public string WindowTitle { get; set; } = "Sqrt(3) Subdivision — OpenGL Viewer";
 
+        // --- PUBLIC API ---
+
+        /// <summary>Opens the modal viewer window for the provided mesh sequence.</summary>
         public void ShowRenderWindow(TriangleMesh[] meshes, string[] stepLabels = null)
         {
             if (meshes == null || meshes.Length == 0)
@@ -30,7 +34,6 @@ namespace OpenGLRenderer
 
         public void Dispose()
         {
-            // All GPU resources are scoped to and disposed by OpenGLViewerForm.
         }
     }
 }

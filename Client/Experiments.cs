@@ -69,6 +69,221 @@ namespace Client
         }
 
         /// <summary>
+        /// Calculates the geometric error of a mesh relative to its analytical Loop limit surface.
+        /// </summary>
+        /// <param name="mesh">The mesh to evaluate.</param>
+        /// <returns>Max and average Euclidean distance from mesh vertices to their Loop limit positions.</returns>
+        public static ErrorMetrics CalculateLoopGeometricErrors(TriangleMesh mesh)
+        {
+            double maxError = 0;
+            double totalError = 0;
+            int count = mesh.points.Length;
+
+            for (int i = 0; i < count; i++)
+            {
+                Point3D limitPos = LoopUniformSubdivider.GetLimitPosition(mesh, i);
+                double dist = mesh.points[i].DistanceTo(limitPos);
+
+                if (dist > maxError) maxError = dist;
+                totalError += dist;
+            }
+
+            return new ErrorMetrics
+            {
+                MaxError = maxError,
+                AvgError = (count > 0) ? totalError / count : 0.0
+            };
+        }
+
+        /// <summary>
+        /// Runs the uniform Loop subdivision experiment sequence (1-to-4 refinement per step).
+        /// </summary>
+        /// <param name="originalMesh">Starting control mesh.</param>
+        /// <param name="modelName">Model name used for console logging.</param>
+        /// <param name="levels">Number of uniform Loop iterations to perform.</param>
+        /// <param name="stepLabels">Outputs descriptive labels for each generated mesh step.</param>
+        /// <returns>List of meshes representing each subdivision step plus the limit surface.</returns>
+        public static List<TriangleMesh> RunLoopExperiment(
+            TriangleMesh originalMesh,
+            string modelName,
+            int levels,
+            out List<string> stepLabels)
+        {
+            List<TriangleMesh> meshSeq = new List<TriangleMesh>();
+            stepLabels = new List<string>();
+            List<ExperimentStep> history = new List<ExperimentStep>();
+
+            meshSeq.Add(originalMesh);
+            stepLabels.Add("Original");
+
+            ErrorMetrics initialErrors = CalculateLoopGeometricErrors(originalMesh);
+            history.Add(new ExperimentStep
+            {
+                Iteration = 0,
+                Description = "Original",
+                TriangleCount = originalMesh.triangles.Length,
+                Errors = initialErrors,
+                RatioToPrevious = 0
+            });
+
+            Console.WriteLine("\n=========================================================");
+            Console.WriteLine("             STARTING UNIFORM LOOP EXPERIMENT            ");
+            Console.WriteLine("=========================================================");
+            Console.WriteLine($"Model:      {modelName}");
+            Console.WriteLine($"Mode:       Uniform Loop Subdivision");
+            Console.WriteLine($"Iterations: {levels} (Note: 1 Iteration = 1-to-4 split)");
+            Console.WriteLine("-----------------------------------------------------------------------------");
+            Console.WriteLine(String.Format("{0,-10} | {1,-10} | {2,-10} | {3,-15} | {4,-15}",
+                "Step", "Tris", "Ratio", "Max Error", "Avg Error"));
+            Console.WriteLine("-----------------------------------------------------------------------------");
+            Console.WriteLine(String.Format("{0,-10} | {1,-10} | {2,-10:F2} | {3,-15:F6} | {4,-15:F6}",
+                "Original", originalMesh.triangles.Length, 0.0, initialErrors.MaxError, initialErrors.AvgError));
+
+            LoopUniformSubdivider loop = new LoopUniformSubdivider();
+            TriangleMesh current = originalMesh;
+
+            for (int i = 1; i <= levels; i++)
+            {
+                current = loop.Subdivide(current);
+                meshSeq.Add(current);
+                stepLabels.Add($"Loop L{i}");
+
+                ErrorMetrics err = CalculateLoopGeometricErrors(current);
+                double ratio = (double)current.triangles.Length / history.Last().TriangleCount;
+
+                history.Add(new ExperimentStep
+                {
+                    Iteration = i,
+                    Description = $"L{i}",
+                    TriangleCount = current.triangles.Length,
+                    Errors = err,
+                    RatioToPrevious = ratio
+                });
+
+                Console.WriteLine(String.Format("{0,-10} | {1,-10} | {2,-10:F2} | {3,-15:F6} | {4,-15:F6}",
+                    $"L{i}", current.triangles.Length, ratio, err.MaxError, err.AvgError));
+            }
+
+            TriangleMesh limit = current.DeepCopy();
+            LoopUniformSubdivider.SnapLoop(limit);
+            meshSeq.Add(limit);
+            stepLabels.Add("Limit Surface");
+
+            RunLoopValidation(history);
+
+            return meshSeq;
+        }
+
+        /// <summary>
+        /// Runs the adaptive Loop subdivision experiment (with Red-Green triangulation closure).
+        /// </summary>
+        /// <param name="originalMesh">Starting control mesh.</param>
+        /// <param name="modelName">Model name used for console logging.</param>
+        /// <param name="adpCriteriaIdx">Adaptive criterion index (0 = edge length, 1 = approx error, 2 = curvature).</param>
+        /// <param name="adpCriteriaName">Display name of the chosen adaptive criterion.</param>
+        /// <param name="adpThreshold">Absolute threshold value for the chosen criterion.</param>
+        /// <param name="stepLabels">Outputs descriptive labels for each generated mesh step.</param>
+        /// <returns>List containing the original mesh, adaptive result, and snapped limit surface.</returns>
+        public static List<TriangleMesh> RunLoopAdaptiveExperiment(
+            TriangleMesh originalMesh,
+            string modelName,
+            int adpCriteriaIdx,
+            string adpCriteriaName,
+            double adpThreshold,
+            out List<string> stepLabels)
+        {
+            List<TriangleMesh> meshSeq = new List<TriangleMesh>();
+            stepLabels = new List<string>();
+
+            meshSeq.Add(originalMesh);
+            stepLabels.Add("Original");
+
+            ErrorMetrics initialErrors = CalculateLoopGeometricErrors(originalMesh);
+
+            int maxIter = 5;
+
+            Console.WriteLine("\n=========================================================");
+            Console.WriteLine("            STARTING ADAPTIVE LOOP EXPERIMENT            ");
+            Console.WriteLine("=========================================================");
+            Console.WriteLine($"Model:      {modelName}");
+            Console.WriteLine($"Mode:       Adaptive Loop Subdivision (Red-Green)");
+            Console.WriteLine($"Criteria:   {adpCriteriaName}");
+            Console.WriteLine($"Threshold:  {adpThreshold}");
+            Console.WriteLine("---------------------------------------------------------");
+
+            Console.WriteLine("1) State BEFORE Adaptive:");
+            Console.WriteLine($"   Tris:      {originalMesh.triangles.Length}");
+            Console.WriteLine($"   Max Error: {initialErrors.MaxError:F6}");
+            Console.WriteLine($"   Avg Error: {initialErrors.AvgError:F6}");
+
+            LoopAdaptiveSubdivider adaptive = new LoopAdaptiveSubdivider();
+            TriangleMesh res = adaptive.Subdivide(originalMesh, adpCriteriaIdx, adpThreshold, maxIter);
+
+            ErrorMetrics finalErrors = CalculateLoopGeometricErrors(res);
+            double ratio = (double)res.triangles.Length / originalMesh.triangles.Length;
+
+            Console.WriteLine("\n2) State AFTER Adaptive:");
+            Console.WriteLine($"   Tris:      {res.triangles.Length} (Ratio: {ratio:F2}x)");
+            Console.WriteLine($"   Max Error: {finalErrors.MaxError:F6}");
+            Console.WriteLine($"   Avg Error: {finalErrors.AvgError:F6}");
+
+            bool decreased = finalErrors.MaxError < initialErrors.MaxError;
+            Console.WriteLine("\n=========================================================");
+            Console.WriteLine("                 VALIDATION & CONCLUSION                 ");
+            Console.WriteLine("=========================================================");
+            Console.WriteLine($"1) Error Reduction Test:\t{(decreased ? "PASSED" : "FAILED")}");
+            Console.WriteLine($"   (Initial: {initialErrors.MaxError:F6} -> Final: {finalErrors.MaxError:F6})");
+            Console.WriteLine("---------------------------------------------------------");
+
+            meshSeq.Add(res);
+            stepLabels.Add($"Adaptive Loop ({adpCriteriaName})");
+
+            TriangleMesh limit = res.DeepCopy();
+            LoopUniformSubdivider.SnapLoop(limit);
+            meshSeq.Add(limit);
+            stepLabels.Add("Limit Surface");
+
+            return meshSeq;
+        }
+
+        /// <summary>
+        /// Runs validation checks (4x triangle ratio and error monotonicity) on uniform Loop history.
+        /// </summary>
+        /// <param name="history">Recorded per-step experiment metrics.</param>
+        private static void RunLoopValidation(List<ExperimentStep> history)
+        {
+            Console.WriteLine("\n=========================================================");
+            Console.WriteLine("                 VALIDATION & CONCLUSION                 ");
+            Console.WriteLine("=========================================================");
+
+            bool assumptionRatio = true;
+            bool assumptionError = true;
+            const double expectedRatio = 4.0;
+            const double tolerance = 0.01;
+
+            for (int i = 1; i < history.Count; i++)
+            {
+                if (Math.Abs(history[i].RatioToPrevious - expectedRatio) > tolerance)
+                {
+                    assumptionRatio = false;
+                    Console.WriteLine($"[!] Ratio mismatch at {history[i].Description}. Got {history[i].RatioToPrevious:F2}, expected {expectedRatio:F2}.");
+                }
+            }
+            Console.WriteLine($"1) Ratio Test (~{expectedRatio:F1}x):\t\t{(assumptionRatio ? "PASSED" : "FAILED")}");
+
+            for (int i = 1; i < history.Count; i++)
+            {
+                if (history[i].Errors.MaxError > history[i - 1].Errors.MaxError + 1e-6)
+                {
+                    assumptionError = false;
+                    Console.WriteLine($"[!] Error increased at {history[i].Description}!");
+                }
+            }
+            Console.WriteLine($"2) Error Monotonicity:\t\t{(assumptionError ? "PASSED" : "FAILED")}");
+            Console.WriteLine("---------------------------------------------------------");
+        }
+
+        /// <summary>
         /// Runs the main visual experiment sequence (used by the GUI "Run" button).
         /// Handles the subdivision logic (Uniform or Adaptive), console logging, 
         /// history tracking, and validation checks.
@@ -100,6 +315,20 @@ namespace Client
                 out _);
         }
 
+        /// <summary>
+        /// Runs the √3 subdivision visual experiment sequence and returns per-step display labels.
+        /// </summary>
+        /// <param name="originalMesh">The starting mesh.</param>
+        /// <param name="modelName">Name of the model for logging.</param>
+        /// <param name="isUniform">True for uniform √3 subdivision, false for adaptive √3 subdivision.</param>
+        /// <param name="uniLevels">Number of double-step levels for uniform mode.</param>
+        /// <param name="showRotated">Whether to include intermediate rotated half-steps (uniform).</param>
+        /// <param name="showSplit">Whether to include pre-flip split steps (uniform).</param>
+        /// <param name="adpCriteriaIdx">Index of the adaptive criterion (0, 1, or 2).</param>
+        /// <param name="adpCriteriaName">Display name of the adaptive criterion.</param>
+        /// <param name="adpThreshold">Absolute threshold value for adaptive subdivision.</param>
+        /// <param name="stepLabels">Outputs descriptive labels for each mesh in the returned sequence.</param>
+        /// <returns>A list of meshes representing the subdivision sequence.</returns>
         public static List<TriangleMesh> RunDetailedExperiment(
             TriangleMesh originalMesh,
             string modelName,
@@ -150,7 +379,7 @@ namespace Client
                 Console.WriteLine(String.Format("{0,-10} | {1,-10} | {2,-10:F2} | {3,-15:F6} | {4,-15:F6}",
                     "Original", originalMesh.triangles.Length, 0.0, initialErrors.MaxError, initialErrors.AvgError));
 
-                UniformSubdivider uniform = new UniformSubdivider();
+                Sqrt3UniformSubdivider uniform = new Sqrt3UniformSubdivider();
                 TriangleMesh current = originalMesh;
                 int globalStepCounter = 0;
 
@@ -241,7 +470,7 @@ namespace Client
                 Console.WriteLine($"   Max Error: {initialErrors.MaxError:F6}");
                 Console.WriteLine($"   Avg Error: {initialErrors.AvgError:F6}");
 
-                AdaptiveSubdivider adaptive = new AdaptiveSubdivider();
+                Sqrt3AdaptiveSubdivider adaptive = new Sqrt3AdaptiveSubdivider();
                 TriangleMesh res = adaptive.Subdivide(originalMesh, adpCriteriaIdx, adpThreshold, maxIter);
 
                 ErrorMetrics finalErrors = CalculateGeometricErrors(res);
@@ -370,8 +599,8 @@ namespace Client
             TriangleMesh meshBase = originalMesh.DeepCopy();
             meshBase.DetectSharpFeatures(60.0);
 
-            UniformSubdivider uniform = new UniformSubdivider();
-            AdaptiveSubdivider adaptive = new AdaptiveSubdivider();
+            Sqrt3UniformSubdivider uniform = new Sqrt3UniformSubdivider();
+            Sqrt3AdaptiveSubdivider adaptive = new Sqrt3AdaptiveSubdivider();
 
             TriangleMesh currentUniform = meshBase;
 

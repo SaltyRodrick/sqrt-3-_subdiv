@@ -4,16 +4,19 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using Framework;
-using OpenGLRenderer.Native;
+using OpenTK.GLControl;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
+using OpenTK.Windowing.Common;
 using DrawingPixelFormat = System.Drawing.Imaging.PixelFormat;
 using GLPixelFormat = OpenTK.Graphics.OpenGL4.PixelFormat;
 
 namespace OpenGLRenderer
 {
+    /// <summary>Polygon fill modes.</summary>
     public enum RenderFillMode
     {
         SolidWireframe,
@@ -21,6 +24,7 @@ namespace OpenGLRenderer
         Wireframe
     }
 
+    /// <summary>Face culling modes.</summary>
     public enum CullMode
     {
         None,
@@ -29,12 +33,13 @@ namespace OpenGLRenderer
     }
 
     /// <summary>
-    /// Custom WinForms control hosting an OpenGL 3.3 Core context bound to OpenTK 4
-    /// with Orbit / Free-fly camera modes, normalized model space for scale-independent precision,
-    /// and a VSync-paced Application.Idle loop for smooth WSAD + RMB movement.
+    /// WinForms OpenGL viewport hosting Orbit / Free-fly camera navigation,
+    /// normalized model rendering, and a VSync-paced idle loop for WSAD movement.
     /// </summary>
-    public sealed class GLViewportControl : Control
+    public sealed class GLViewportControl : GLControl
     {
+        // --- WIN32 IDLE-LOOP INTEROP ---
+
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeMessage
         {
@@ -50,7 +55,9 @@ namespace OpenGLRenderer
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool PeekMessage(out NativeMessage msg, IntPtr hWnd, uint messageFilterMin, uint messageFilterMax, uint flags);
 
-        private GLContext _context;
+        // --- FIELDS ---
+
+        private bool _glReady;
         private ShaderProgram _meshShader;
         private ShaderProgram _lineShader;
 
@@ -74,6 +81,8 @@ namespace OpenGLRenderer
         private bool _idleHooked;
         private readonly Stopwatch _frameStopwatch = new Stopwatch();
 
+        // --- PROPERTIES & EVENTS ---
+
         public OrbitCamera Camera { get; } = new OrbitCamera();
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -94,26 +103,31 @@ namespace OpenGLRenderer
 
         public event EventHandler StepChanged;
 
-        public GLViewportControl()
+        // --- CONSTRUCTOR & WINFORMS SETUP ---
+
+        private static GLControlSettings CreateControlSettings()
         {
-            SetStyle(ControlStyles.Opaque | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
-            DoubleBuffered = false;
+            return new GLControlSettings
+            {
+                API = ContextAPI.OpenGL,
+                APIVersion = new Version(4, 4, 0, 0),
+                Profile = ContextProfile.Core,
+                NumberOfSamples = 4
+            };
+        }
+
+        public GLViewportControl()
+            : base(CreateControlSettings())
+        {
+            SetStyle(ControlStyles.Selectable, true);
             TabStop = true;
         }
 
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                CreateParams cp = base.CreateParams;
-                cp.ClassStyle |= 0x0020; // CS_OWNDC
-                return cp;
-            }
-        }
+        // --- FREE-CAMERA IDLE RENDER LOOP ---
 
         private bool NeedsContinuousLoop()
         {
-            if (_context == null || IsDisposed || !Visible) return false;
+            if (!_glReady || IsDisposed || !Visible) return false;
             if (Camera.Mode != CameraMode.Free) return false;
             return _keyW || _keyS || _keyA || _keyD || _isFreeLooking ||
                    _pendingLookDx != 0f || _pendingLookDy != 0f;
@@ -141,13 +155,19 @@ namespace OpenGLRenderer
             return !PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
         }
 
+        /// <summary>VSync-paced loop applying WSAD movement and accumulated RMB look.</summary>
         private void OnApplicationIdle(object sender, EventArgs e)
         {
             while (NeedsContinuousLoop() && IsApplicationIdle())
             {
-                float dt = (float)_frameStopwatch.Elapsed.TotalSeconds;
+                double elapsed = _frameStopwatch.Elapsed.TotalSeconds;
+                if (elapsed < 0.002)
+                {
+                    Thread.Sleep(1);
+                    continue;
+                }
                 _frameStopwatch.Restart();
-                if (dt > 0.05f) dt = 0.05f;
+                float dt = (float)Math.Min(elapsed, 0.05);
 
                 bool changed = false;
 
@@ -182,6 +202,9 @@ namespace OpenGLRenderer
                 EnsureIdleLoopState();
         }
 
+        // --- CAMERA & MESH SEQUENCE ---
+
+        /// <summary>Switches camera mode and resets active input state.</summary>
         public void SetCameraMode(CameraMode mode)
         {
             _isOrbiting = false;
@@ -194,6 +217,7 @@ namespace OpenGLRenderer
             Invalidate();
         }
 
+        /// <summary>Tracks WSAD keys in free-camera mode.</summary>
         public bool HandleFreeMoveKey(Keys keyCode, bool isDown)
         {
             if (Camera.Mode != CameraMode.Free)
@@ -212,6 +236,7 @@ namespace OpenGLRenderer
             return true;
         }
 
+        /// <summary>Clears held movement keys and pending look deltas.</summary>
         public void ClearMovementKeys()
         {
             _keyW = _keyS = _keyA = _keyD = false;
@@ -220,6 +245,7 @@ namespace OpenGLRenderer
             EnsureIdleLoopState();
         }
 
+        /// <summary>Centers and scales the model to unit radius for consistent depth and shading precision.</summary>
         private void SetupNormalizedModelSpace(GpuMesh referenceMesh)
         {
             float diag = Math.Max(referenceMesh.BoundsDiagonal, 1e-6f);
@@ -228,6 +254,7 @@ namespace OpenGLRenderer
             Camera.FrameBounds(Vector3.Zero, 2.0f);
         }
 
+        /// <summary>Sets the mesh sequence and frames the first mesh.</summary>
         public void SetMeshes(TriangleMesh[] meshes)
         {
             DisposeGpuMeshes();
@@ -235,9 +262,9 @@ namespace OpenGLRenderer
             _gpuMeshes = new GpuMesh[_sourceMeshes.Length];
             _currentStep = 0;
 
-            if (_context != null && _sourceMeshes.Length > 0)
+            if (_glReady && _sourceMeshes.Length > 0)
             {
-                _context.MakeCurrent();
+                MakeCurrent();
                 GpuMesh first = EnsureMeshUploaded(0);
                 if (first != null)
                     SetupNormalizedModelSpace(first);
@@ -247,6 +274,7 @@ namespace OpenGLRenderer
             }
         }
 
+        /// <summary>Selects a step index in the mesh sequence.</summary>
         public void SetStep(int index)
         {
             if (_sourceMeshes.Length == 0) return;
@@ -272,24 +300,33 @@ namespace OpenGLRenderer
                 SetStep(_currentStep - 1);
         }
 
+        // --- OPENGL LIFECYCLE & RENDERING ---
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             if (DesignMode) return;
+            InitializeGL();
+        }
+
+        private void InitializeGL()
+        {
+            if (_glReady || !string.IsNullOrEmpty(_initError)) return;
 
             try
             {
-                _context = new GLContext(Handle);
-                _context.MakeCurrent();
+                MakeCurrent();
+                try { OpenTK.Windowing.GraphicsLibraryFramework.GLFW.SwapInterval(1); } catch { }
 
-                _meshShader = new ShaderProgram(ShaderProgram.MeshVertexShader, ShaderProgram.MeshFragmentShader);
-                _lineShader = new ShaderProgram(ShaderProgram.LineVertexShader, ShaderProgram.LineFragmentShader);
+                _meshShader = ShaderProgram.LoadFromFiles("Shaders/mesh.vert", "Shaders/mesh.frag");
+                _lineShader = ShaderProgram.LoadFromFiles("Shaders/line.vert", "Shaders/line.frag");
 
                 GL.Enable(EnableCap.DepthTest);
                 GL.Enable(EnableCap.Blend);
                 GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-                if (_context.IsMultisampled)
-                    GL.Enable(EnableCap.Multisample);
+                GL.Enable(EnableCap.Multisample);
+
+                _glReady = true;
 
                 if (_sourceMeshes.Length > 0)
                 {
@@ -309,22 +346,20 @@ namespace OpenGLRenderer
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (_context != null && Width > 0 && Height > 0)
+            if (_glReady && Width > 0 && Height > 0)
             {
-                _context.MakeCurrent();
+                MakeCurrent();
                 GL.Viewport(0, 0, Width, Height);
                 Invalidate();
             }
         }
 
-        protected override void OnPaintBackground(PaintEventArgs pevent)
-        {
-            // OpenGL clears the framebuffer directly.
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (_context == null)
+            if (!_glReady && !DesignMode && IsHandleCreated)
+                InitializeGL();
+
+            if (!_glReady)
             {
                 using (var bg = new SolidBrush(ClearColorValue))
                     e.Graphics.FillRectangle(bg, ClientRectangle);
@@ -345,11 +380,12 @@ namespace OpenGLRenderer
             RenderScene();
         }
 
+        /// <summary>Renders the active mesh and optional overlays.</summary>
         public void RenderScene()
         {
-            if (_context == null || Width <= 0 || Height <= 0) return;
+            if (!_glReady || Width <= 0 || Height <= 0) return;
 
-            _context.MakeCurrent();
+            MakeCurrent();
             GL.Viewport(0, 0, Width, Height);
             GL.ClearColor(ClearColorValue.R / 255f, ClearColorValue.G / 255f, ClearColorValue.B / 255f, 1.0f);
             GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -440,12 +476,13 @@ namespace OpenGLRenderer
                 }
             }
 
-            _context.SwapBuffers();
+            SwapBuffers();
         }
 
+        /// <summary>Captures the current framebuffer as a bitmap.</summary>
         public Bitmap CaptureScreenshot()
         {
-            if (_context == null || Width <= 0 || Height <= 0)
+            if (!_glReady || Width <= 0 || Height <= 0)
                 return null;
 
             RenderScene();
@@ -471,7 +508,7 @@ namespace OpenGLRenderer
 
         private GpuMesh EnsureMeshUploaded(int index)
         {
-            if (_context == null || index < 0 || index >= _sourceMeshes.Length) return null;
+            if (!_glReady || index < 0 || index >= _sourceMeshes.Length) return null;
             if (_gpuMeshes[index] == null && _sourceMeshes[index] != null)
                 _gpuMeshes[index] = new GpuMesh(_sourceMeshes[index]);
             return _gpuMeshes[index];
@@ -488,6 +525,8 @@ namespace OpenGLRenderer
             tris = _sourceMeshes[_currentStep].triangles?.Length ?? 0;
             return true;
         }
+
+        // --- MOUSE INPUT ---
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -551,10 +590,12 @@ namespace OpenGLRenderer
             }
         }
 
+        // --- CLEANUP ---
+
         private void DisposeGpuMeshes()
         {
             if (_gpuMeshes == null) return;
-            if (_context != null) _context.MakeCurrent();
+            if (_glReady && IsHandleCreated && !IsDisposed) MakeCurrent();
             for (int i = 0; i < _gpuMeshes.Length; i++)
             {
                 _gpuMeshes[i]?.Dispose();
@@ -584,8 +625,9 @@ namespace OpenGLRenderer
 
         private void CleanupGL()
         {
-            if (_context == null) return;
-            _context.MakeCurrent();
+            if (!_glReady) return;
+            if (IsHandleCreated && !IsDisposed)
+                MakeCurrent();
 
             DisposeGpuMeshes();
 
@@ -594,8 +636,7 @@ namespace OpenGLRenderer
             _lineShader?.Dispose();
             _lineShader = null;
 
-            _context.Dispose();
-            _context = null;
+            _glReady = false;
         }
     }
 }

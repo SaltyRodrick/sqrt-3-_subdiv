@@ -5,13 +5,14 @@ using System.Drawing;
 namespace Framework
 {
     /// <summary>
-    /// Uniform implementation of the √3 subdivision strategy.
-    /// 
-    /// Implements the Uniform subdivision algorithm described
-    /// in Kobbelt's "√3-Subdivision" paper.
+    /// Uniform √3-subdivision scheme for triangle meshes.
+    /// Each pass inserts face centroids (or boundary split points on second half-steps)
+    /// and flips interior edges.
     /// </summary>
-    public class UniformSubdivider : SubdividerBase
+    public class Sqrt3UniformSubdivider : Sqrt3SubdividerBase
     {
+        // --- PUBLIC API ---
+
         /// <summary>
         /// Perform repeated double-pass subdivision steps.
         /// </summary>
@@ -48,7 +49,7 @@ namespace Framework
                 newPoints.Add(GetSqrt3RelaxedVertex(mesh, vertexIndex, enableBoundarySplit)); // Relaxation step
             }
 
-            // splitData emembers the link to old vertices and new vertices for each original triangle
+            // splitData remembers the link to old vertices and new vertices for each original triangle
             int[][] splitData = new int[oldTriangleCount][];  // For centroid [i]{centroidIdx,-1,-1,-1}, for boundary triangle [i]{m1,m2,v1,v2} (all on the original edge)
 
             for (int triIndex = 0; triIndex < oldTriangleCount; triIndex++)
@@ -150,6 +151,8 @@ namespace Framework
 
             return result;
         }
+
+        // --- PRIVATE HELPERS ---
 
         /// <summary>
         /// Append a new Point3D to the list and return its index.

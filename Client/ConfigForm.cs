@@ -93,8 +93,10 @@ namespace Client
             this.Controls.Add(new Label() { Text = "Subdivision Mode:", Location = new Point(padding, currentY), AutoSize = true, Font = new Font(this.Font, FontStyle.Bold) });
             currentY += 20;
             cbMode = new ComboBox() { Location = new Point(padding, currentY), Width = 350, DropDownStyle = ComboBoxStyle.DropDownList };
-            cbMode.Items.Add("Uniform Subdivision");
-            cbMode.Items.Add("Adaptive Subdivision");
+            cbMode.Items.Add("Uniform Sqrt(3) Subdivision");
+            cbMode.Items.Add("Adaptive Sqrt(3) Subdivision");
+            cbMode.Items.Add("Uniform Loop Subdivision");
+            cbMode.Items.Add("Adaptive Loop Subdivision");
             cbMode.SelectedIndex = 1;
             cbMode.SelectedIndexChanged += (s, e) => UpdateVisibility();
             this.Controls.Add(cbMode);
@@ -175,11 +177,21 @@ namespace Client
         /// <summary>
         /// Updates the visibility of configuration panels based on the selected mode.
         /// </summary>
+        /// <summary>
+        /// Updates the visibility of configuration panels based on the selected subdivision scheme and mode.
+        /// </summary>
         private void UpdateVisibility()
         {
-            bool isUniform = cbMode.SelectedIndex == 0;
-            pnlUniform.Visible = isUniform;
-            pnlAdaptive.Visible = !isUniform;
+            int mode = cbMode.SelectedIndex;
+            bool isSqrt3Uniform = (mode == 0);
+            bool isAdaptive = (mode == 1 || mode == 3);
+            bool isLoopUniform = (mode == 2);
+
+            pnlUniform.Visible = isSqrt3Uniform || isLoopUniform;
+            pnlAdaptive.Visible = isAdaptive;
+
+            chkShowIntermediate.Visible = isSqrt3Uniform;
+            chkShowSplitStep.Visible = isSqrt3Uniform;
         }
 
         /// <summary>
@@ -206,6 +218,9 @@ namespace Client
             _isUpdating = false;
         }
 
+        /// <summary>
+        /// Synchronizes the numeric threshold control when the trackbar is moved.
+        /// </summary>
         private void SyncTrackBarToNud()
         {
             if (_isUpdating) return;
@@ -217,6 +232,9 @@ namespace Client
             _isUpdating = false;
         }
 
+        /// <summary>
+        /// Synchronizes the trackbar position when the numeric threshold value changes.
+        /// </summary>
         private void SyncNudToTrackBar()
         {
             if (_isUpdating) return;
@@ -324,7 +342,10 @@ namespace Client
             btnRun.Enabled = false;
 
             // Gather UI Parameters 
-            bool isUniform = (cbMode.SelectedIndex == 0);
+            int modeIdx = cbMode.SelectedIndex;
+            bool isSqrt3Uniform = (modeIdx == 0);
+            bool isLoopUniform = (modeIdx == 2);
+            bool isLoopAdaptive = (modeIdx == 3);
             int uniLevels = (int)nudIterations.Value;
             bool showRotated = chkShowIntermediate.Checked;
             bool showSplit = chkShowSplitStep.Checked;
@@ -344,18 +365,42 @@ namespace Client
             var task = System.Threading.Tasks.Task.Factory.StartNew<Tuple<List<TriangleMesh>, List<string>>>(() =>
             {
                 List<string> labels;
-                List<TriangleMesh> seq = Experiments.RunDetailedExperiment(
-                    meshOriginal,
-                    selectedModelName,
-                    isUniform,
-                    uniLevels,
-                    showRotated,
-                    showSplit,
-                    adpIdx,
-                    adpName,
-                    adpAbsoluteThreshold,
-                    out labels
-                );
+                List<TriangleMesh> seq;
+                if (isLoopUniform)
+                {
+                    seq = Experiments.RunLoopExperiment(
+                        meshOriginal,
+                        selectedModelName,
+                        uniLevels,
+                        out labels
+                    );
+                }
+                else if (isLoopAdaptive)
+                {
+                    seq = Experiments.RunLoopAdaptiveExperiment(
+                        meshOriginal,
+                        selectedModelName,
+                        adpIdx,
+                        adpName,
+                        adpAbsoluteThreshold,
+                        out labels
+                    );
+                }
+                else
+                {
+                    seq = Experiments.RunDetailedExperiment(
+                        meshOriginal,
+                        selectedModelName,
+                        isSqrt3Uniform,
+                        uniLevels,
+                        showRotated,
+                        showSplit,
+                        adpIdx,
+                        adpName,
+                        adpAbsoluteThreshold,
+                        out labels
+                    );
+                }
                 return Tuple.Create(seq, labels);
             });
 
@@ -385,7 +430,8 @@ namespace Client
                     {
                         using (OpenGLMeshRenderer renderer = new OpenGLMeshRenderer())
                         {
-                            renderer.WindowTitle = $"Sqrt(3) Subdivision — {selectedModelName}";
+                            string schemeName = (isLoopUniform || isLoopAdaptive) ? "Loop Subdivision" : "Sqrt(3) Subdivision";
+                            renderer.WindowTitle = $"{schemeName} — {selectedModelName}";
                             renderer.ShowRenderWindow(meshSeq.ToArray(), stepLabels.ToArray());
                         }
                     }

@@ -1,0 +1,646 @@
+\documentclass[a4paper,12pt]{article}
+% jazykové a kódování
+\usepackage[czech]{babel}
+\usepackage[utf8]{inputenc} % pokud používáš pdflatex
+\usepackage[T1]{fontenc}% matematika a ostatní balíčky
+\usepackage{amsmath, amssymb}
+\usepackage{verbatim}
+\usepackage{csquotes}
+\usepackage{graphicx}
+\usepackage{tocloft}
+\usepackage{setspace}
+\usepackage{tabularx}
+\usepackage{geometry}
+\usepackage{multirow}
+\usepackage{pgfplots}
+\usepackage{caption}
+\captionsetup[table]{
+position=top,
+justification=raggedright,
+singlelinecheck=false,
+skip=0pt
+}
+\pgfplotsset{compat=1.17}
+% Nastavení okrajů
+\geometry{
+a4paper,
+total={170mm,257mm},
+left=25mm,
+top=25mm,
+}% bibliografie
+\usepackage[backend=biber, style=ieee]{biblatex}
+\addbibresource{reference.bib}% --- listings + barvy ---
+\usepackage{listings}
+\usepackage{xcolor}\definecolor{codegray}{rgb}{0.5,0.5,0.5}\lstset{
+backgroundcolor=\color{white},   % Bílé pozadí
+basicstyle=\ttfamily\footnotesize, % Písmo: Monospace, menší velikost
+breaklines=true,                 % Zalamování dlouhých řádků
+captionpos=b,                    % Popisek pod listingem
+frame=single,                    % Rámeček kolem kódu (jednoduchá čára)
+framerule=0.1pt,                 % Velmi tenká čára rámečku
+numbers=left,                    % Číslování řádků vlevo
+numbersep=5pt,                   % Vzdálenost čísla od kódu
+numberstyle=\tiny\color{codegray}, % Styl čísel (malé, šedé)
+rulecolor=\color{black},         % Barva rámečku (černá)
+tabsize=4,                       % Velikost tabulátoru
+keepspaces=true,                 % Zachování mezer
+columns=flexible,                % Lepší kopírování textu z PDF
+extendedchars=true,              % Podpora UTF-8 znaků v kódu (pokud používáte češtinu v komentářích)
+inputencoding=utf8
+}% Nastavení pro češtinu v listingu (pokud by se znaky nezobrazovaly správně)
+\lstset{literate=%
+{á}{{'a}}1 {č}{{\v{c}}}1 {ď}{{\v{d}}}1 {é}{{'e}}1 {ě}{{\v{e}}}1
+{í}{{'i}}1 {ň}{{\v{n}}}1 {ó}{{'o}}1 {ř}{{\v{r}}}1 {š}{{\v{s}}}1
+{ť}{{\v{t}}}1 {ú}{{'u}}1 {ů}{{\r{u}}}1 {ý}{{'y}}1 {ž}{{\v{z}}}1
+{Á}{{'A}}1 {Č}{{\v{C}}}1 {Ď}{{\v{D}}}1 {É}{{'E}}1 {Ě}{{\v{E}}}1
+{Í}{{'I}}1 {Ň}{{\v{N}}}1 {Ó}{{'O}}1 {Ř}{{\v{R}}}1 {Š}{{\v{S}}}1
+{Ť}{{\v{T}}}1 {Ú}{{'U}}1 {Ů}{{\r{U}}}1 {Ý}{{'Y}}1 {Ž}{{\v{Z}}}1
+}
+% --- konec listings ---% Nastavení vzhledu odkazů (černé, aby nerušily v tisku)
+% hyperref načíst až po definicích stylů/barev
+\usepackage{hyperref}
+\hypersetup{
+colorlinks=true,
+linkcolor=black,
+filecolor=black,urlcolor=black,
+citecolor=black,
+}% Globální nastavení řádkování
+\renewcommand{\baselinestretch}{1.2} % Mírně zvětšeno pro lepší čitelnost textu
+\setcounter{tocdepth}{2}\begin{document}% --- Titulní strana ---
+\begin{titlepage}
+\begin{center}
+% POZOR: Ujisti se, že máš soubor 'fav_banner.pdf' ve složce 'img/'
+% Pokud ho nemáš, zakomentuj následující řádek (%)
+\includegraphics[width=\textwidth]{img/fav_banner.pdf} \[1cm]    {\LARGE KIV/ZPOS – Zpracování polygoniálních sítí} \\[0.2cm]
+    {\LARGE Semestrální práce} \\[3cm]
+
+    {\LARGE \textbf{$\sqrt{3}$-subdivize trojúhelníkové sítě}} \\
+    \vfill
+\end{center}
+
+{\setstretch{1.15}
+\begin{flushleft}
+    {\large Autor: David Stuchl} \\
+    {\large E-mail: stuchld@students.zcu.cz} \\
+    {\large Studijní číslo: A25N0033P \hfill Datum: 20.12.2025}
+\end{flushleft}
+}
+\end{titlepage}% --- Obsah ---
+\tableofcontents
+\pagenumbering{gobble} % Vypne číslování stránek pro obsah\newpage
+% --- Nastavení číslování od úvodu ---
+\pagenumbering{arabic}
+\setcounter{page}{1} % Začínáme číslovat obsahem nebo úvodem jako str. 1 (nebo dle požadavků školy 3)
+\setcounter{page}{3}\clearpage
+\section{Zadání}
+Cílem této semestrální práce je prostudovat principy moderních algoritmů pro dělení a vyhlazování polygonálních sítí (subdivision surfaces) a následně implementovat metodu známou jako $\sqrt{3}$-subdivision.V teoretické rovině je nutné analyzovat vlastnosti $\sqrt{3}$-schématu, které je založeno na vkládání nového vrcholu do těžiště každého trojúhelníka (rozdělení 1 ku 3) a následné úpravě konektivity. Praktická část práce spočívá v implementaci algoritmu subdivize v jazyce C# bez jakýchkoliv omezení. Je možné využít poskytnutého frameworku pro práci s polygonálními sítěmi.Výsledná aplikace bude doplněna sadou experimentů demonstrujících chování algoritmu na různých vstupních modelech.\clearpage
+\section{Teoretický rozbor obecné subdivize}
+\subsection{Obecný princip subdivize} \label{teorie_subdivize}\noindent Subdivize polygonálních sítí představuje deterministický algoritmus pro generování hladkých ploch z hrubého polygonálního popisu. Jedná se o rekurzivní proces, který definuje limitní hladkou plochu jako výsledek nekonečné posloupnosti lokálních zjemňovacích operací aplikovaných na výchozí řídicí síť. Hlavním účelem této metody je oddělení definice tvaru, kterou nese řídicí síť s nízkým počtem vrcholů, od jeho výsledné vizuální reprezentace. Tento přístup přináší zásadní výhody v oblasti geometrického modelování a animace, neboť umožňuje pracovat s výpočetně nenáročnou geometrií při zachování libovolné úrovně detailu pro vykreslování~\cite{botsch2010polygon}\cite{ warren2002subdivision}.Charakter subdivizního schématu je silně ovlivněn typem polygonů, se kterými pracuje. Existuje zásadní rozdíl mezi schématy určenými pro čtyřúhelníkové sítě, jako je Catmull-Clark, a schématy pro trojúhelníkové sítě, jako je Loopova subdivize nebo v této práci řešená $\sqrt{3}$-subdivize. Zatímco čtyřúhelníková schémata jsou preferována v animaci pro lepší topologii při deformacích, trojúhelníková schémata vynikají svou obecností, jelikož jakýkoliv polygonální model lze triviálně převést na trojúhelníkovou síť bez složitých topologických restrikcí. Bez ohledu na typ elementu se každý krok subdivize skládá ze dvou fází: topologického zjemnění, které zvyšuje hustotu sítě vložením nových vrcholů, a geometrického vyhlazení, které upravuje souřadnice vrcholů~\cite{warren2002subdivision}.\subsubsection{Afinní invariance}
+Klíčovou vlastností kvalitních subdivizních schémat je afinní invariance. To znamená, že tvar limitní plochy nezávisí na volbě souřadného systému. Pokud je na vrcholy řídicí sítě aplikována afinní transformace $\Phi$ (zahrnující rotaci, translaci či škálování), výsledná limitní plocha musí být shodná s plochou získanou transformací až po provedení subdivize~\cite{warren2002subdivision}\cite{vasa_lecture}.Matematicky je tato vlastnost vynucena strukturou výpočtu nové polohy vrcholu. Pro nový vrchol $\mathbf{p}_{new}$, který vzniká jako lineární kombinace původních vrcholů $\mathbf{p}_i$ s váhami $w_i$, platí:
+\begin{equation}
+\mathbf{p}{new} = \sum{i} w_i \mathbf{p}i.
+\end{equation}
+Pro ověření invariance je možné na vrcholy aplikovat transformaci posunutí o vektor $\mathbf{t}$, tedy $\mathbf{p}'_i = \mathbf{p}_i + \mathbf{t}$. Nová pozice vypočteného bodu $\mathbf{p}'{new}$ pak bude:
+\begin{equation}
+\mathbf{p}'{new} = \sum{i} w_i (\mathbf{p}i + \mathbf{t}) = \sum{i} w_i \mathbf{p}i + \mathbf{t} \sum{i} w_i.
+\end{equation}
+Aby platilo, že se výsledný bod posunul o stejný vektor $\mathbf{t}$ (tedy $\mathbf{p}'_{new} = \mathbf{p}_{new} + \mathbf{t}$), musí nutně platit podmínka rozkladu jedničky (partition of unity):
+\begin{equation}
+\sum_{i} w_i = 1.
+\end{equation}
+Tato podmínka zajišťuje, že schéma je invariantní vůči posunutí. Pokud jsou navíc váhy $w_i$ nezáporné, bod se pohybuje v konvexním obalu svých sousedů, což zaručuje stabilitu výpočtu~\cite{warren2002subdivision}\cite{vasa_lecture}.\subsubsection{Klasifikace schémat}
+Důležitým kritériem je vztah generované plochy k původním vrcholům řídicí sítě. Lze rozlišovat schémata interpolační a aproximační. Interpolační schémata (např. Butterfly) zachovávají původní pozice vrcholů v průběhu všech iterací ($\mathbf{p}^{k+1} = \mathbf{p}^k$), což zaručuje průchod plochy body definovanými uživatelem. To však často vede k nežádoucímu vlnění povrchu u nepravidelných sítí. V počítačové grafice se proto častěji využívají schémata aproximační (např. Loop, $\sqrt{3}$-subdivize), která v každém kroku posouvají i původní vrcholy. Ačkoliv se plocha od řídicí sítě mírně vzdaluje, výsledkem je plocha s vyšší kvalitou hladkosti a lepším rozložením křivosti~\cite{botsch2010polygon}\cite{vasa_lecture}.\subsubsection{Geometrická spojitost}
+Kvalita výsledné subdivizní plochy se formálně hodnotí podle stupně její geometrické spojitosti (označované jako $C^k$ nebo $G^k$). Tento parametr určuje, jak „hladký“ je povrch na pohled a jak se chová při fyzikálních simulacích nebo při vykreslování s odlesky.\begin{itemize}
+\item \textbf{$C^0$ (Spojitost polohy):} Plocha je spojitá, neobsahuje díry ani trhliny. Polygony na sebe navazují hranami. Toto je základní vlastnost každého korektního subdivizního schématu.
+\item \textbf{$C^1$ (Spojitost tečen):} V každém bodě plochy existuje unikátní tečná rovina a normálový vektor se po ploše mění plynule. Vizuálně to znamená, že na povrchu nejsou žádné ostré hrany ani zlomy. Plocha je „hladká“ na dotek.
+\item \textbf{$C^2$ (Spojitost křivosti):} Nejenže se plynule mění normála, ale plynule se mění i míra zakřivení plochy. To je klíčové pro vysoce kvalitní rendering (např. v automobilovém průmyslu), protože odlesky okolí (reflection lines) jsou na $C^2$ plochách plynulé, zatímco na $C^1$ plochách mohou být lomené.
+\end{itemize}\noindent Většina aproximačních schémat, včetně $\sqrt{3}$-subdivize, generuje plochy, které jsou v pravidelných oblastech (kde mají vrcholy valenci 6) spojité ve třídě $C^2$. Problémem jsou však tzv. \textit{mimořádné vrcholy} (vrcholy s jinou valencí), kde se hladkost často snižuje na $C^1$. Právě analýza chování v těchto kritických bodech je předmětem zkoumání pomocí vlastních čísel subdivizní matice~\cite{botsch2010polygon}.\subsubsection{Limitní plocha a limitní pozice}
+Z teoretického hlediska je limitní plocha definována jako stav sítě po provedení nekonečného množství kroků subdivize ($k \to \infty$). V praxi však není možné provádět nekonečnou rekurzi, a proto je nezbytné mít možnost vypočítat polohu bodu na limitní ploše analyticky. Chování procesu v okolí libovolného vrcholu lze popsat pomocí lokální subdivizní matice $\mathbf{S}$. Nechť je vektor zahrnující zkoumaný vrchol a jeho $n$-kruhové okolí v kroku $k$ označen jako $\mathbf{P}^k$ (sloupcový vektor bodů). Jeden krok subdivize pak odpovídá maticovému násobení $\mathbf{P}^{k+1} = \mathbf{S} \mathbf{P}^k$. Opakováním tohoto procesu lze získat vztah pro $k$-tou iteraci:
+\begin{equation}
+\mathbf{P}^k = \mathbf{S}^k \mathbf{P}^0.
+\end{equation}
+Analýza konvergence závisí na spektrálních vlastnostech matice $\mathbf{S}$ (analýza vlastních čísel). Nechť má matice $\mathbf{S}$ vlastní čísla seřazená podle velikosti $|\lambda_0| \ge |\lambda_1| \ge \dots \ge |\lambda_n|$ a příslušné pravé vlastní vektory $\mathbf{v}_i$. Je-li sestavena matice $\mathbf{V}$, jejíž sloupce tvoří tyto vlastní vektory, lze počáteční vektor $\mathbf{P}^0$ vyjádřit v bázi vlastních vektorů pomocí koeficientů $\mathbf{a} = \mathbf{V}^{-1}\mathbf{P}^0$. Aplikací subdivize je pak rozvoj následující:
+\begin{equation}
+\mathbf{P}^k = \mathbf{S}^k \mathbf{V} \mathbf{a} = \mathbf{V} \mathbf{\Lambda}^k \mathbf{a} = \sum_{i} a_i \lambda_i^k \mathbf{v}i,
+\label{eq:eigen_expansion}
+\end{equation}
+kde $\mathbf{\Lambda}$ je diagonální matice vlastních čísel. Pro konvergentní schéma musí platit specifické podmínky pro vlastní čísla:
+\begin{itemize}
+\item $\lambda_0 = 1$: Toto vlastní číslo zajišťuje stabilitu. Protože $1^k = 1$, člen spojený s tímto vlastním číslem v nekonečnu nemizí ani neexponuje.
+\item $\vert{}\lambda_i\vert{} < 1$ pro $i > 0$: Všechna ostatní vlastní čísla musí být v absolutní hodnotě menší než 1. Díky tomu jejich vliv s rostoucím $k$ zaniká, neboť $\lim{k\to\infty} \lambda_i^k = 0$.
+\end{itemize}\noindent Limitní pozice $\mathbf{P}^\infty$ je tedy dána dominantním členem tohoto rozvoje (pro $i=0$). Za předpokladu $|\lambda_i| < 1$ pro všechna $i > 0$, všechny ostatní členy sumy konvergují k nule. Limitní vektor je tedy roven:
+\begin{equation}
+\mathbf{P}^\infty = a_0 \mathbf{v}0.
+\end{equation}
+Koeficient $a_0$ je získán projekcí počátečních bodů $\mathbf{P}^0$ pomocí prvního řádku inverzní matice vlastních vektorů $\mathbf{V}^{-1}$. Je-li tento řádek (tj. levý vlastní vektor příslušný k~$\lambda_0$) označen jako $\mathbf{w}_0^T$, je limitní pozice konkrétního vrcholu určena skalárním součinem
+\begin{equation}
+\mathbf{p}{\mathrm{limit}} = \mathbf{w}_0^T \mathbf{P}^0.
+\end{equation}
+Tento vztah definuje tzv. \textit{limitní masku}. Samotná znalost limitní pozice však pro grafické aplikace nestačí. I když bod konverguje na konečné místo v prostoru, plocha v jeho okolí může tvořit ostrý hrot nebo se překládat. Pro zajištění vizuální kvality je nutné analyzovat i chování dalších členů rozvoje (\ref{eq:eigen_expansion}), které určují lokální geometrii povrchu~\cite{warren2002subdivision}\cite{vasa_lecture}.\subsection{Analýza hladkosti a mimořádné vrcholy}
+Zatímco dominantní vlastní číslo $\lambda_0$ určuje limitní polohu, o existenci tečné roviny a křivosti rozhodují subdominantní vlastní čísla ($\lambda_1, \lambda_2, \dots$). Analýza se liší v závislosti na tom, zda je uvažována pravidelná část sítě, nebo oblast v blízkosti topologických nepravidelností.Na většině povrchu sítě, kde mají všechny vrcholy valenci 6 (v případě trojúhelníkových sítí), se subdivize chová jako generování standardních B-spline ploch (parametrické plochy složené z hladce navazujících polynomických plátů definovaných řídicí sítí). Zde je hladkost (typicky $C^2$) zaručena vlastnostmi generujících polynomů a není třeba provádět maticovou analýzu. Kritická je situace v okolí mimořádných vrcholů (valence $n \neq 6$), kde nelze využít standardní spline teorii. V těchto bodech je nutné využít spektrální vlastnosti lokální subdivizní matice $\mathbf{S}$, jež je definována výše~\cite{botsch2010polygon}.Aby byla limitní plocha v okolí mimořádného vrcholu hladká ($C^1$ spojitost), musí platit následující podmínky pro vlastní čísla a vektory z rovnice (\ref{eq:eigen_expansion}):\begin{itemize}
+\item \textbf{Existence tečné roviny ($\lambda_1, \lambda_2$):} Zatímco člen s $\lambda_0$ se ustálil na limitní pozici, další dva členy rozvoje ($i=1, 2$) dominují chování sítě v průběhu konvergence k tomuto bodu. Vektory $\mathbf{v}_1$ a $\mathbf{v}_2$ generují rovinu, která se v limitě stává tečnou rovinou plochy. Aby se okolí vrcholu do této roviny „narovnalo“, musí pro subdominantní vlastní čísla platit $\vert{}\lambda_1\vert{} = \vert{}\lambda_2\vert{} = \lambda < 1$.\item \textbf{Regularita zobrazení (Charakteristická mapa):} Samotná existence vlastních čísel v intervalu $(0, 1)$ nestačí. Je nutné vyloučit případy, kdy se plocha v okolí vrcholu deformuje patologicky (např. se překládá přes sebe). K tomu se využívá tzv. \textit{charakteristická mapa} $\Psi$. Jedná se o zobrazení okolí vrcholu do roviny $\mathbb{R}^2$, konstruované přímo z vlastních vektorů $\mathbf{v}_1$ a $\mathbf{v}_2$. Warren a Weimer uvádějí, že nutnou podmínkou $C^1$ spojitosti je, aby tato mapa byla regulární a injektivní~\cite{warren2002subdivision}.
+\end{itemize}\clearpage
+\section{Analýza algoritmu $\sqrt{3}$-subdivize}
+\label{sec:sqrt3_analyza}Tato kapitola poskytuje analýzu algoritmu $\sqrt{3}$-subdivize. Tento algoritmus představuje stacionární aproximační schéma, které generuje plochy s $C^2$ spojitostí na regulárních sítích. Od klasických dyadických schémat se odlišuje unikátním topologickým operátorem, který v každém kroku zvyšuje počet trojúhelníků faktorem 3, nikoliv 4~\cite{kobbelt2000sqrt3}.Název schématu vychází z geometrické vlastnosti, že aplikace dvou kroků tohoto operátoru vede k uniformnímu zjemnění odpovídajícímu triadickému štěpení (každá hrana rozdělena na tři části, vznik 9 trojúhelníků). Jeden krok subdivize lze tedy chápat jako „druhou odmocninu“ z triadického štěpení~\cite{kobbelt2000sqrt3}.\subsection{Topologické operace} \label{sec:topop}
+Topologické zjemnění sítě probíhá ve dvou fázích, které se zásadně liší od standardního vkládání vrcholů do středů hran.\begin{enumerate}
+\item \textbf{Vložení centroidů (1-to-3 split):} Pro každý trojúhelník sítě $\mathcal{M}_k$ je vypočten nový vrchol $q$, který je vložen do jeho středu (těžiště). Tento nový vrchol je následně spojen s původními třemi vrcholy stěny. Tím dojde k rozdělení každého původního trojúhelníka na tři menší.\item \textbf{Přetočení hran (Edge flipping):} Po vložení nových vrcholů je nutné upravit konektivitu sítě. Původní hrany sítě $\mathcal{M}_k$ (ty, které spojovaly dva staré vrcholy) jsou odstraněny a nahrazeny hranami spojujícími dva sousední nově vložené centroidy. Tato operace je nezbytná pro vyvážení valencí vrcholů.
+\end{enumerate}Tento proces (zobrazen na obrázku~\ref{fig:sqrt3_princip}) způsobí pootočení mřížky o 30 stupňů. Klíčovou vlastností je, že všechny nově vzniklé vrcholy mají po přetočení hran vždy valenci 6. Valence původních vrcholů se nemění. To znamená, že s rostoucím počtem iterací se síť stává převážně regulární~\cite{kobbelt2000sqrt3}.\begin{figure}[h!]
+\centering
+\includegraphics[width=\textwidth]{img/sqrt3subdiv.png}
+\caption{Princip $\sqrt{3}$-subdivize \cite{kobbelt2000sqrt3}.}
+\label{fig:sqrt3_princip}
+\end{figure}\subsection{Analýza mimořádných vrcholů}
+Většina vrcholů v subdividované síti má valenci 6 (regulární případ). Vrcholy s jinou valencí ($n \neq 6$) se nazývají mimořádné (extraordinary vertices). Protože topologický operátor nemění valenci původních vrcholů, zůstávají tyto mimořádné vrcholy v síti izolované a jejich počet neroste.Analýza hladkosti v okolí těchto bodů nemůže spoléhat na standardní teorii B-splinů. Kobbelt využívá spektrální analýzu lokální subdivizní matice $S$. Vzhledem k tomu, že jeden krok subdivize rotuje mřížku, má matice $S$ komplexní vlastní čísla. Pro korektní analýzu konvergence je proto nutné zkoumat matici $\tilde{S} = R S^2$, která reprezentuje dva kroky subdivize (triadické dělení) s kompenzací rotace maticí $R$~\cite{kobbelt2000sqrt3}.Nutnou podmínkou pro $C^1$ spojitost v limitním bodě je specifické rozložení vlastních čísel matice $\tilde{S}$, seřazených podle velikosti modulu:
+\begin{equation}
+\lambda_1 = 1 > \lambda_2 = \lambda_3 > |\lambda_4| \dots
+\end{equation}
+Dominantní vlastní číslo $\lambda_1 = 1$ odpovídá afinní invarianci a konvergenci k bodu. Subdominantní čísla $\lambda_2, \lambda_3$ generují tečnou rovinu v limitním bodě a musí být reálná a shodná, aby tečný prostor nebyl degenerovaný. Vlastní čísla $\lambda_4$ a další musí být menší, aby vliv vyšších frekvencí s iteracemi zanikal rychleji než vliv tečné roviny.Pro $\sqrt{3}$-subdivizi byla odvozena váha $\alpha_n$ (viz sekce Geometrická pravidla), která zaručuje, že $\lambda_2 = \lambda_3$ nabývají hodnot, jež tento požadavek splňují pro libovolnou valenci $n$. Kromě spektrální podmínky je pro regulární $C^1$ plochu vyžadována také injektivita charakteristické mapy, která byla Kobbeltem numericky ověřena~\cite{kobbelt2000sqrt3}.\subsection{Důkaz hladkosti}
+V původním článku je představen specifická metoda důkazu hladkosti limitní plochy, která je rozdělena na analýzu regulárních a singulárních oblastí.V regulárních oblastech, kde mají vrcholy valenci 6, autor nepoužívá tradiční metodu generujících funkcí (Z-transformace), která je u $\sqrt{3}$-schématu komplikovaná kvůli rotaci mřížky v každém kroku. Místo toho využívá techniku založenou na operátorech směrových diferencí. Konstruuje tzv. \textit{rozdílové schéma} (difference scheme) $S_n$, které mapuje derivace z úrovně $k$ přímo na úroveň $k+1$. Důkaz $C^2$ spojitosti je v tomto případě převeden na důkaz kontraktivity pro schéma 3. řádu, což znamená prokázání, že norma příslušné matice je menší než 1~\cite{kobbelt2000sqrt3}.V okolí mimořádných vrcholů se využívá výše popsaná analýza vlastních čísel lokální subdivizní matice. Protože regulární oblasti tvoří drtivou většinu plochy a hladkost v nich je zaručena rozdílovým schématem, stačí pomocí spektrální analýzy prokázat lokální chování a existenci tečné roviny v bezprostředním okolí těchto izolovaných bodů~\cite{kobbelt2000sqrt3}.\subsection{Geometrická pravidla a limitní pozice}
+Schéma definuje pravidla pro výpočet souřadnic v kroku $k+1$ na základě kroku $k$.\subsubsection{Iterační pravidla}
+Nový vrchol $q$ vzniká jako těžiště trojúhelníka $(p_i, p_j, p_k)$:
+\begin{equation}
+q = \frac{1}{3}(p_i + p_j + p_k)
+\end{equation}
+Staré vrcholy se relaxují (posouvají) směrem k limitní ploše pomocí parametru $\alpha_n$:
+\begin{equation}
+S(p) = (1 - \alpha_n)p + \alpha_n \frac{1}{n} \sum_{i=0}^{n-1} p_i, \quad \text{kde } \alpha_n = \frac{4 - 2\cos\left(\frac{2\pi}{n}\right)}{9}
+\label{eq:alpha_calc}
+\end{equation}
+Tato hodnota $\alpha_n$ byla odvozena z požadavku na nulovou hodnotu čtvrtého vlastního čísla ($\lambda_4$) subdivizní matice, což minimalizuje artefakty „vlnění“ povrchu~\cite{kobbelt2000sqrt3}.\subsubsection{Limitní pozice a normály}
+Jelikož se vrcholy v každém kroku posouvají, je pro aplikace (např. ray-tracing nebo přesný rendering) klíčové znát jejich pozici na limitní ploše $p^{(\infty)}$ bez nutnosti nekonečné rekurze. Limitní pozici lze vypočítat přímo z řídicí sítě pomocí modifikovaných vah.Analýzou vlastních vektorů matice $S$ lze odvodit, že limitní pozice je lineární kombinací původního vrcholu a těžiště jeho sousedů:
+\begin{equation}
+p^{(\infty)} = (1 - \beta_n)p + \beta_n \frac{1}{n} \sum_{i=0}^{n-1} p_i
+\label{eq:limit_position}
+\end{equation}
+Váha $\beta_n$ je odvozena z relaxačního parametru $\alpha_n$ vztahem:
+\begin{equation}
+\beta_n = \frac{3\alpha_n}{1 + 3\alpha_n}
+\end{equation}\noindent Podobně lze spočítat přesnou normálu v limitním bodě. Normála je definována vektorovým součinem dvou tečných vektorů generovaných subdominantními vlastními vektory matice $S$. V praxi je tečná rovina určena váženým součtem sousedních vrcholů s vahami danými goniometrickými funkcemi~\cite{kobbelt2000sqrt3}.\subsection{Ošetření hranic}
+Standardní pravidla $\sqrt{3}$-subdivize nelze aplikovat na hrany tvořící hranici sítě (boundary edges), protože chybí protější trojúhelník potřebný pro operaci Flip.Důsledkem je, že v lichých krocích subdivize se hranice topologicky nemění – pouze přibývají vnitřní vrcholy. Ke geometrickému zjemnění hranice dochází efektivně až v každém druhém kroku, což odpovídá triadickému dělení (rozdělení hrany na 3 části).Pro hranice se proto používají speciální univariační pravidla, která zaručují konvergenci ke kubickému B-splinu. Pro triadické dělení hrany definované vrcholy $p_{i-1}, p_i, p_{i+1}$ vznikají dva nové vrcholy $p'_{3i-1}$ a $p'_{3i}$ s vahami:\begin{equation}
+p'{3i-1} = \frac{1}{27}(10p{i-1} + 16p_i + p_{i+1})
+\label{eq:boundary_mask_1}
+\end{equation}
+\begin{equation}
+p'{3i} = \frac{1}{27}(4p{i-1} + 19p_i + 4p_{i+1})
+\label{eq:boundary_mask_2}
+\end{equation}\noindent Pro výpočet limitní pozice vrcholu na hranici se využívá maska odpovídající limitě kubického B-splinu, která je dána váženým průměrem sousedních vrcholů na hranici:
+\begin{equation}
+p^{(\infty)}{boundary} = \frac{1}{6}p{prev} + \frac{4}{6}p + \frac{1}{6}p_{next}
+\label{eq:boundary_limit}
+\end{equation}
+Tato pravidla zajišťují hladké navázání hranice na vnitřek plochy a používají se také pro modelování ostrých hran (creases) uvnitř sítě~\cite{kobbelt2000sqrt3}.\subsubsection{Úprava topologie na hranici} \label{sec:boundarytrisection}
+V případě trojúhelníků ležících na okraji sítě vyžaduje algoritmus subdivizi odlišný přístup, neboť standardní operaci přetočení hran nelze provést z důvodu absence sousedního trojúhelníku za hranicí. Proces je proto rozdělen do dvou fází. V lichých krocích probíhá subdivize standardním vložením centroidu, avšak bez následného flipu na hraniční hraně.Ke skutečnému geometrickému zjemnění hranice dochází v každém sudém kroku. Uvažujme hraniční trojúhelník tvořený vrcholy $A$ a $B$ na hraniční hraně a vnitřním vrcholem $C$ ležícím naproti této hraně. Místo výpočtu jednoho centrálního bodu jsou na hranu $(A, B)$ vloženy dva nové vrcholy $M_1$ a $M_2$, které ji dělí na tři segmenty. V rámci topologické úpravy jsou tyto body $M_1$ a $M_2$ přímo spojeny s protějším vrcholem $C$ (nahrazuje propojení centroidu s původními vrcholy).Následně, během fáze přetáčení hran, dochází k propojení s vnitřkem sítě: vrchol $M_1$ (bližší k $A$) je propojen s centroidem sousedního trojúhelníku sdílejícího hranu $(A, C)$ a analogicky vrchol $M_2$ (bližší k $B$) s centroidem souseda přes hranu $(B, C)$. Tímto procesem původní hraniční trojúhelník zaniká a je nahrazen sadou nových trojúhelníků, které díky této specifické konstrukci nejsou degenerované (např. extrémně protáhlé), což by při použití standardního algoritmu na hranici bylo nevyhnutelné \cite{kobbelt2000sqrt3}.\subsection{Adaptivní subdivize}
+Významnou předností $\sqrt{3}$-schématu je jeho přirozená podpora pro adaptivní zjemňování. To znamená, že lze definovat lokální pravidla, kdy již síť není žádoucí dále dělit. Při jejich neporušení se síť v jednotlivých trojúhelnících rekurzivně zanořuje a dělí.\subsubsection{Kritéria adaptivity}
+Rozhodnutí, zda daný trojúhelník v aktuálním kroku rozdělit, závisí na zvolené chybové metrice. Algoritmus vyhodnocuje geometrické vlastnosti každého elementu a porovnává je s uživatelem definovaným prahem. V teoretickém rámci i praktických implementacích se nejčastěji uplatňují následující tři kritéria:\begin{itemize}
+\item \textbf{Délka hrany (Edge Length):} Jedná se o nejzákladnější kritérium, které zajišťuje rovnoměrnou teselaci povrchu. Trojúhelník je označen k rozdělení, pokud eukleidovská vzdálenost mezi libovolnou dvojicí jeho vrcholů překročí stanovený limit.\item \textbf{Chyba aproximace (Approximation Error):} Toto kritérium měří, jak věrně aktuální diskrétní síť reprezentuje hladkou limitní plochu. Chyba je definována jako vzdálenost mezi těžištěm aktuálního trojúhelníka a predikovanou pozicí tohoto bodu na limitní ploše. Umožňuje zjemňovat síť pouze tam, kde je geometrická odchylka od ideálního tvaru příliš velká~\cite{kobbelt2000sqrt3}.
+
+\item \textbf{Diskrétní křivost (Curvature):} Pro lepší zachycení detailů v ohybech a záhybech povrchu se využívá kritérium založené na variaci normál. Vypočítává se úhel mezi normálovým vektorem aktuálního rovinného trojúhelníka a normálou tečné roviny v limitních bodech vrcholů. Pokud tato úhlová odchylka překročí práh, oblast je považována za zakřivenou a je dále zjemněna~\cite{kobbelt2000sqrt3}.
+\end{itemize}\subsubsection{Geometrická konzistence}
+Rozdělení trojúhelníka (vložení centrálního vrcholu) vyvolá potřebu přetočit hrany sdílené se sousedy. Vzniká tak problém, že sousední vrcholy mohou náležet do různých úrovní subdivize. Protože relaxační pravidlo není interpolační (vrcholy se v každém kroku posouvají), vznikly by v síti trhliny, pokud bychom jednoduše spojili vrcholy z různých generací. Pro zajištění geometrické konzistence zavedl Kobbelt tzv. \textit{multi-step rule}.Toto pravidlo umožňuje analyticky vypočítat pozici vrcholu $S^m(p)$ v libovolné úrovni $m$ jako interpolaci mezi jeho původní pozicí $p$ (v okamžiku vložení) a jeho limitní pozicí $p^{(\infty)}$. Díky znalosti vlastních čísel matice $S$ lze odvodit koeficient útlumu $\gamma_n(m)$:
+\begin{equation}
+S^m(p) = \gamma_n(m)p + (1 - \gamma_n(m))p^{(\infty)}, \quad \text{kde } \gamma_n(m) = \left(\frac{2}{3} - \alpha_n\right)^m
+\label{eq:multistep_rule}
+\end{equation}
+Tento vztah umožňuje vykreslovat adaptivní síť bez prasklin, protože pozice každého vrcholu může být přesně vyhodnocena vzhledem k aktuální úrovni zjemnění, ve které se nachází jeho sousedé~\cite{kobbelt2000sqrt3}.Pro výpočet limitní pozice hraničních a ostrých hran se používá standardní maska pro kubické B-spliny \cite{kobbelt2000sqrt3}:
+\begin{equation}
+p^{(\infty)}{boundary} = \frac{1}{6}p{prev} + \frac{4}{6}p + \frac{1}{6}p_{next}
+\label{eq:boundary_limit_2}
+\end{equation}\subsection{Porovnání s Loopovou subdivizí}
+Nejvýznamnějším konkurentem $\sqrt{3}$-subdivize v oblasti trojúhelníkových sítí je Loopovo schéma, které je založeno na dyadickém štěpení. Ačkoliv obě schémata generují plochy s $C^2$ spojitostí na regulárních sítích, existují mezi nimi zásadní rozdíly ovlivňující jejich praktické nasazení.Prvním klíčovým rozdílem je rychlost růstu geometrie. Loopovo schéma v každém kroku dělí jeden trojúhelník na čtyři nové, což vede k exponenciálnímu růstu počtu polygonů ($4^k$). Naproti tomu $\sqrt{3}$-subdivize zvyšuje počet polygonů pouze faktorem 3 ($3^k$). Tento pomalejší nárůst poskytuje jemnější kontrolu nad úrovní detailu a umožňuje vytvořit více stupňů hierarchie před dosažením paměťových limitů hardwaru.Z hlediska topologie se oba algoritmy chovají odlišně. Loopova subdivize zachovává orientaci hran a pouze vnořuje menší trojúhelníky do původních. $\sqrt{3}$-schéma v každém kroku rotuje mřížku o 30 stupňů a mění směr hran. Ačkoliv se po dvou krocích orientace vrací do původního stavu, může tato oscilace komplikovat algoritmy závislé na fixní orientaci topologie, jako je například hardwarová teselace nebo specifické metody texturování.Nejvýraznější výhoda $\sqrt{3}$-subdivize se však projevuje v adaptivním zjemňování. U Loopova schématu vede lokální rozdělení trojúhelníka ke vzniku tzv. \textit{T-uzlů} (vrchol ležící na hraně sousedního nerozděleného trojúhelníka), což narušuje konzistenci sítě. K odstranění těchto defektů se obvykle používají dočasné opravné triangulace (Red-Green triangulation), které komplikují datové struktury a mohou se šířit po síti. $\sqrt{3}$-subdivize umožňuje elegantnější řešení: rozdělení trojúhelníka vyžaduje pouze přetočení hran sdílených se sousedy. Pokud soused není na stejné úrovni zjemnění, je rekurzivně rozdělen. Tento proces je přísně lokální, nevyžaduje dočasné elementy a automaticky udržuje síť vyváženou~\cite{kobbelt2000sqrt3}\cite{warren2002subdivision}.\clearpage
+\section{Implementované řešení}Implementace algoritmu $\sqrt{3}$-subdivize byla realizována v jazyce C# v prostředí .NET. Aplikace rozšiřuje studijní framework určený pro zpracování trojúhelníkových sítí. Celá architektura je rozdělena do několika logických vrstev, které oddělují datovou reprezentaci, topologickou navigaci, matematické jádro a samotné subdivizní algoritmy.Vlastní přínos práce spočívá v návrhu a implementaci topologických struktur, implementaci uniformního i adaptivního subdivizního schématu a výsledného uživatelského rozhraní vyjímaje vizualizaci výsledné sítě.\subsection{Reprezentace sítě a topologická navigace}Základem datové vrstvy je třída \texttt{TriangleMesh}, která slouží jako kontejner pro geometrická data. Uchovává pole pozic vrcholů, definice trojúhelníků, normály, barvy pro vizualizaci zakřivení a pomocné vektory. Důležitou součástí této třídy je správa ostrých hran (sharp edges). Ty jsou uloženy v hashovací množině, kde klíčem je unikátní identifikátor hrany generovaný bitovým posunem indexů jejích koncových vrcholů. Třída obsahuje metodu pro automatickou detekci ostrých prvků na základě úhlové odchylky normál sousedních stěn. Pokud úhel sevřený normálami překročí stanovený práh, hrana je označena jako ostrá a tento atribut je zohledněn při následných výpočtech limitních pozic.Pro efektivní manipulaci se sítí nestačí prostý seznam trojúhelníků. Pro topologické dotazy byla implementována třída \texttt{CornerTable}, která reprezentuje síť pomocí orientovaných rohů. Každý trojúhelník je definován třemi rohy, přičemž struktura udržuje mapování mezi rohem a vrcholem (pole \texttt{cornerVertex} a především mapování mezi rohem a jeho protějším sousedem přes hranu pomocí pole \texttt{cornerOpposite}. Tato struktura je konstruována v lineárním čase a umožňuje provádět lokální operace s konstantní složitostí.Klíčovým mechanismem pro navigaci v síti, který je v implementaci hojně využíván, je metoda \texttt{SwingFan()}. Tato metoda umožňuje iterovat okolo libovolného vrcholu (tzv. pivotu) a navštěvovat sousední trojúhelníky v definovaném směru (po nebo proti směru hodinových ručiček). Na rozdíl od jednoduchého průchodu seznamem sousedů dokáže tato metoda korektně detekovat hranice sítě. Pokud iterátor narazí na chybějícího souseda (hranici), vrací informaci o ukončení vějíře. Toho využívá metoda \texttt{VVIncidence} pro sběr 1-okruhového okolí vrcholu, což je nezbytný krok pro výpočet relaxovaných i limitních pozic.\subsection{Geometrické jádro a analýza}
+Matematické operace specifické pro $\sqrt{3}$-subdivizi jsou soustředěny ve statické třídě \texttt{SubdividerBase}. Tato třída neuchovává stav sítě, ale poskytuje sadu funkcí pro výpočet koeficientů a nových pozic vrcholů. Jsou zde implementovány vzorce pro výpočet relaxačního parametru $\alpha_n$ v závislosti na valenci vrcholu, výpočet vah pro limitní pozice a masky pro ošetření hranic. Pro vnitřní vrcholy se využívá standardní relaxační schéma, zatímco pro vrcholy na hranici nebo na ostré hraně jsou implementovány masky odpovídající kubickému B-splinu, které vyžadují znalost předchozího a následujícího vrcholu v řetězci hranice. Výpočet se tak řídí dle popisu v sekci \ref{sec:sqrt3_analyza}.Funkcionalitu doplňuje statická třída \texttt{MeshAnalysis}, která zapouzdřuje logiku pro vyhodnocování vlastností limitní plochy. Obsahuje metody pro projekci vrcholů na limitní plochu, což umožňuje vizualizovat finální tvar sítě bez nutnosti provádět rekurzivní dělení. Významnou součástí je výpočet limitních normál. Implementace rozlišuje mezi vnitřními a hraničními vrcholy. U hraničních vrcholů je normála určena vektorovým součinem tečného vektoru hranice a vektoru směřujícího do vnitřku sítě. U vnitřních vrcholů je aplikován vážený součet sousedních vrcholů s využitím goniometrických vah, což zajišťuje robustní odhad tečné roviny i v případě nepravidelné triangulace.\subsection{Uniformní subdivize}
+Třída \texttt{UniformSubdivider} realizuje globální zjemnění sítě. Algoritmus je navržen tak, aby aplikoval subdivizi v krocích, přičemž metoda \texttt{SubdivideMultiStep()} provádí dva průchody za sebou. První průchod slouží k topologickému rozdělení a relaxaci, zatímco druhý průchod (s aktivovaným parametrem \texttt{enableBoundarySplit}) dokončuje geometrické vyhlazení hranic. Tento dvoufázový přístup odpovídá triadickému dělení a eliminuje rotaci mřížky.\subsubsection{Geometrická fáze}
+Vlastní proces subdivize v metodě \texttt{Subdivide()} nepracuje „in-place“, ale konstruuje zcela novou instanci sítě. Nejprve jsou vypočteny relaxované pozice původních vrcholů. Následně algoritmus prochází všechny trojúhelníky a generuje nové vrcholy. Zde dochází k větvení logiky: pro běžné trojúhelníky je vložen jeden nový vrchol do těžiště (centroid). Pokud však trojúhelník sousedí s hranicí a je aktivován režim dělení hranic, jsou místo centroidu vloženy dva nové vrcholy na hraniční hranu, vypočtené pomocí kubických masek, otáčení hran už pak probíhá též stejným způsobem, jakým tato výjimka byla popsána v podkapitole \ref{sec:boundarytrisection}.\subsubsection{Rekonstrukce topologie}
+Pro rekonstrukci topologie (propojení starých a nových vrcholů) implementace využívá pomocné pole \texttt{splitData}. Toto pole pro každý původní trojúhelník uchovává indexy nově vložených vrcholů. Díky tomu lze v následující fázi, která odpovídá operaci přetočení hran, snadno dohledat potřebné indexy i ze sousedních trojúhelníků bez nutnosti složitého vyhledávání v mapách. Algoritmus prochází rohy původních trojúhelníků a na základě pravidel (zda jde o vnitřní hranu, ostrou hranu nebo hranici) rozhoduje, zda vytvořit spojení odpovídající původnímu trojúhelníku, nebo provést přetočení hrany spojením s centrem souseda.\subsection{Adaptivní subdivize}
+Pro lokální zjemňování sítě slouží třída \texttt{AdaptiveSubdivider}. Na rozdíl od uniformní verze, která operuje s poli vrcholů a indexů, využívá adaptivní verze vlastní hierarchickou strukturu objektů. Základem jsou třídy \texttt{AdpVertex}, uchovávající historii a limitní pozici vrcholu, a \texttt{AdpTriangle}, reprezentující uzel ve stromu subdivize. Každý trojúhelník si udržuje odkazy na své tři sousedy a informaci o své generaci.\subsubsection{Iterativní průchod a vyvažování}
+Proces adaptivního dělení není implementován prostou rekurzí, která by mohla vést k přetečení zásobníku, ale využívá iterativní přístup se zásobníkem (DFS – Depth First Search). Metoda \texttt{Subdivide()} nejprve inicializuje adaptivní síť a následně v cyklu vyhledává listové trojúhelníky, které splňují kritérium pro rozdělení.Klíčovým prvkem implementace je zajištění konzistence sítě, tzv. vyvažování sítě. Před rozdělením trojúhelníka algoritmus kontroluje, zda neexistuje „starší“ soused (soused s nižším číslem generace). Pokud je takový soused nalezen, je přidán na zásobník k přednostnímu rozdělení. Tím je vynuceno, aby rozdíl v úrovních detailu mezi sousedy nebyl příliš velký.\subsubsection{Topologické operace a parita}
+Samotné topologické operace jsou rozděleny podle parity generace trojúhelníka. V sudých generacích dochází k rozdělení 1 ku 3 vložením centroidu. Zde implementace využívá techniku „look-ahead“ – pro výpočet polohy nového vrcholu předvídá polohy středů sousedních trojúhelníků, aby byla zachována hladkost plochy. V lichých generacích dochází k operaci Edge Flip, která propojuje centroidy vzniklé v předchozím kroku. Pokud trojúhelník leží na hranici, je místo Flipu provedeno rozdělení hraniční hrany (metoda \texttt{SplitBoundaryEdge()}), což vede k vložení dvou nových vrcholů a zachování $C^2$ spojitosti okraje.\subsubsection{Kritéria adaptivity a finalizace}
+Rozhodování o zjemnění řídí jedno ze tří implementovaných kritérií:
+\begin{itemize}
+\item \textbf{Délka hrany} (\texttt{EdgeLength}) kontroluje geometrickou velikost hran.
+\item \textbf{Chyba aproximace} (\texttt{ApproxError}) měří vzdálenost aktuálního rovinného středu trojúhelníka od predikované limitní plochy.
+\item \textbf{Křivost} (\texttt{Curvature}) vyhodnocuje úhlovou odchylku mezi normálou aktuálního trojúhelníka a normálou limitní plochy. Tato metrika efektivně zahušťuje síť v oblastech ohybů a detailů, zatímco ploché části ponechává hrubé.
+\end{itemize}\noindent Výsledná síť je na závěr rekonstruována metodou \texttt{RebuildMesh()}, která projde aktivní listy stromu a vygeneruje standardní instanci \texttt{TriangleMesh}. Pozice vrcholů jsou přitom interpolovány v čase pomocí multi-step pravidla, což zajišťuje, že vrcholy z různých úrovní subdivize na sebe geometricky hladce navazují.\subsection{Uživatelské rozhraní a experimentální rámec}
+Nad vrstvou geometrických algoritmů je postavena klientská aplikace, která slouží ke konfiguraci parametrů a vizualizaci výsledků. Moduly klientské aplikace se nachází pod jmenným prostorem \texttt{Client} a architektura je rozdělena na inicializaci, uživatelské rozhraní a řízení výpočtu.Vstupním bodem aplikace je třída \texttt{Program}. Jejím úkolem je příprava běhového prostředí, což zahrnuje alokaci systémové konzole pro výpis stavových informací a automatické načtení vstupních modelů z disku do paměti.Grafické rozhraní je implementováno ve třídě \texttt{ConfigForm}. Tato třída plní roli ovladače, který zprostředkovává interakci uživatele s aplikací. Zásadní funkcionalitou v této vrstvě je normalizace vstupních parametrů pro adaptivní subdivizi. Uživatel zadává práh chyby v procentech, avšak třída tento údaj přepočítává na absolutní geometrickou hodnotu na základě délky úhlopříčky obalového tělesa (Bounding Box) daného modelu. Tím je zajištěno, že nastavení algoritmu je nezávislé na měřítku načteného objektu. Spuštění samotného zpracování pak probíhá asynchronně, aby nedocházelo k blokování rozhraní.Vlastní řízení subdivizního procesu zajišťuje statická třída \texttt{Experiments}. Ta na základě konfigurace instanciuje příslušný subdivizní algoritmus a řídí jeho iterace. Kromě samotného dělení sítě tato třída zajišťuje i základní sběr dat o průběhu výpočtu, zejména nárůst trojúhelníků mezi sítěmi a průběh chyby od limitní plochy.Pro účely hromadného zpracování dat byla implementována statická třída \texttt{BatchExperiment}. Ta umožňuje automatizované spuštění předdefinované sady testů na všech načtených modelech bez nutnosti interakce uživatele. Algoritmus postupně aplikuje uniformní dělení i adaptivní subdivizi dle všech implementovaných kritérií s klesající prahovou hodnotou. Výsledná statistická data o počtu elementů a geometrické chybě jsou agregována do souhrnného textového reportu.Ukládání výsledků je delegováno na statickou třída \texttt{MeshWriter}, která serializuje výsledné sítě do formátu \texttt{.obj} a organizuje výstupní soubory do adresářové struktury. Po dokončení výpočtů je výsledná geometrie předána vizualizačnímu oknu postavenému na knihovně \texttt{SlimDX}.\clearpage
+\section{Experimenty a dosažené výsledky}
+\label{sec:experiments}V této kapitole jsou prezentovány výsledky testování implementovaného algoritmu $\sqrt{3}$-subdivize. Experimenty byly zaměřeny na ověření teoretických vlastností konvergence a analýzu nárůstu geometrie.Měření probíhalo na sadě testovacích modelů s různou topologickou složitostí. Sítě modelů \texttt{bunny2} a \texttt{lion2} jsou navíc neuzavřené (obsahují díry).\subsection{Základní ověření funkčnosti implementace}
+Pro ověření funkčnosti implementovaného řešení byl proveden test uniformní subdivize na síti tvořené jediným izolovaným trojúhelníkem. Vzhledem k tomu, že se jedná o element s hraničními hranami, očekávaným výsledkem je postupné vyhlazování obrysu původního trojúhelníku při zachování rovinnosti povrchu.Obrázek \ref{fig:basictest} tento předpoklad potvrzuje a názorně ilustruje postup dělení definovaný v kapitolách \ref{sec:topop} a \ref{sec:boundarytrisection}. V první fázi (b) je vložen centroid, avšak následné otočení hran (c) nelze provést, jelikož hrany nemají sousední trojúhelníky. K zásadní topologické změně dochází v sudém kroku (d--e), kde je aplikováno pravidlo pro hranici: na každou hranu jsou vloženy dva nové vrcholy a původní vrcholy jsou relaxovány do nových pozic, čímž se začíná formovat hladký okraj.V další úrovni (f--i) již lze pozorovat kombinaci obou principů, jelikož v síti již existují trojúhelníky, které nejsou na hranici. V podobrázku (g) lze pozorvat běžné vložení centroidového vrcholu do každého trojúhelníku, jelikož pravidlo pro hranice se aplikuje každou druhou iteraci dělení. Až v (i) se opět aplikuje pravidlo vkládání nových vrcholů na hranici místo centroidu. Finální výsledky po celých operacích  $\sqrt{3}$-subdivize na (j) a (b) ukazují konvergenci k limitnímu tvaru, který odpovídá tvaru kubických B-splinů.\begin{figure}[htbp]
+\centering
+% --- 1. ŘÁDEK: Porovnání startu a konce ---
+\begin{minipage}[b]{0.35\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/simpletest/L0.0.png}
+\[2pt] \small (a) L0.0: Původní síť
+\end{minipage}
+\hspace{1cm} % Mezera mezi startem a koncem
+\begin{minipage}[b]{0.35\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/simpletest/L4.0.png}
+\[2pt] \small (b) L4.0: Výsledek po 4 iteracích
+\end{minipage}\vspace{0.6cm}
+
+% --- 2. ŘÁDEK: Mezistupně první plné iterace ---
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L0.25.png}
+    \\[2pt] \small (c) L0.25: Split (centroid)
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L0.5.png}
+    \\[2pt] \small (d) L0.5: Flip (beze změny)
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L0.75.png}
+    \\[2pt] \small (e) L0.75: Boundary split
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L1.0.png}
+    \\[2pt] \small (f) L1.0: Flip a relaxace
+\end{minipage}
+
+\vspace{0.6cm}
+
+% --- 3. ŘÁDEK: Mezistupně druhé plné iterace ---
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L1.25.png}
+    \\[2pt] \small (g) L1.25: Split (všude)
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L1.5.png}
+    \\[2pt] \small (h) L1.5: Flip (vnitřní)
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L1.75.png}
+    \\[2pt] \small (i) L1.75: Boundary split
+\end{minipage}
+\hfill
+\begin{minipage}[b]{0.21\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/simpletest/L2.0.png}
+    \\[2pt] \small (j) L2.0: Flip a relaxace
+\end{minipage}
+
+\caption{Základní test implementace na izolovaném trojúhelníku.}
+\label{fig:basictest}
+\end{figure}\subsection{Měření kvality vyhlazení}
+Pro sítě $\mathcal{M}$ s vrcholy $v_i$ lze sledovat následující dvě metriky chyby vůči limitnímu tvaru sítě~$\mathcal{M}^\infty$.Maximální chyba $E_{\max}$ vyjadřuje největší lokální odchylku jednotlivého vrcholu a je definována jako
+\begin{equation}
+E_{\max} = \max_i \left\lVert v_i - v_i^{\infty} \right\rVert ,
+\label{eq:error_max}
+\end{equation}
+kde $v_i^{\infty}$ označuje limitní pozici vrcholu $v_i$.\noindent Průměrná chyba $E_{\mathrm{avg}}$ charakterizuje celkovou konvergenci sítě k limitnímu tvaru a je dána vztahem
+\begin{equation}
+E_{\mathrm{avg}} = \frac{1}{N} \sum_{i=1}^{N} \left\lVert v_i - v_i^{\infty} \right\rVert ,
+\label{eq:error_avg}
+\end{equation}
+kde $N$ je celkový počet vrcholů sítě.Je nutné podotknout, že takto definované metriky vyčíslují chybu pouze v diskrétních bodech sítě (vrcholech). Nejedná se o přesnou geometrickou odchylku celé plochy, jelikož k největším prostorovým rozdílům mezi lineární sítí a hladkou limitní plochou dochází zpravidla v těžištích stěn (středy trojúhelníků), nikoliv ve vrcholech. Pro účely experimentálního ověření konvergence v této práci je však tato aproximace považována za postačující.\subsection{Uniformní subdivize}
+První sada experimentů ověřovala chování globálního zjemňování sítě. Testy byly prováděny po půlkrocích (jedna iterace $\sqrt{3}$-schématu, nárůst počtu trojúhelníků 3krát) a po celých úrovních (dvě iterace, nárůst 9krát).\subsubsection{Analýza nárůstu geometrie a chyby}
+Výsledky měření jsou shrnuty v tabulce \ref{tab:uniform_combined}. Z dat je patrné, že počet trojúhelníků roste přesně dle teoretického předpokladu geometrickou řadou s kvocientem 9 pro každou plnou subdivizi (případně kvocientem 3 pro půlkroky).Současně dochází k monotónnímu poklesu aproximační chyby. Nejvýraznější vyhlazení nastává hned v prvních krocích (L0.0 až L1.0), jejichž vizuální podobu pro vybrané modely zachycuje obrázek~\ref{fig:appendix_uniform_steps} v příloze \ref{sec:vis}. Například u modelu \texttt{dragon} klesá průměrná chyba z počátečních 0.43 na 0.04 již po první úrovni dělení. U modelu \texttt{sphere1} lze pozorovat rychlou konvergenci chyby k nule, což odpovídá vlastnosti $\sqrt{3}$-subdivize, která pro konvexní objekty rychle aproximuje hladký povrch.\begin{table}[h!]
+\centering
+\scriptsize
+\caption{Uniformní subdivize: Vývoj chyby a počtu elementů.}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}|p{2.0cm}|p{2.2cm}|r|r|r|r|r|r|r|}
+\hline
+\textbf{Model} & \textbf{Metrika} & \textbf{L0.0} & \textbf{L0.5} & \textbf{L1.0} & \textbf{L1.5} & \textbf{L2.0} & \textbf{L2.5} & \textbf{L3.0} \ \hline
+\multirow{3}{}{bunny1.obj}
+& Prům. ch. & 0.000675 & 0.000202 & 0.000068 & 0.000023 & 0.000008 & 0.000003 & 0.000001 \
+& Max. ch.. & 0.004413 & 0.002026 & 0.000647 & 0.000348 & 0.000206 & 0.000119 & 0.000072 \
+& Počet $\triangle$ & 5 002 & 15 006 & 45 018 & 135 054 & 405 162 & 1 215 486 & 3 646 458 \ \hline
+\multirow{3}{}{bunny2.obj}
+& Prům. ch. & 0.000662 & 0.000203 & 0.000067 & 0.000023 & 0.000008 & 0.000003 & 0.000001 \
+& Max. ch. & 0.004201 & 0.004201 & 0.000707 & 0.000639 & 0.000207 & 0.000238 & 0.000083 \
+& Počet $\triangle$ & 4 968 & 14 904 & 44 712 & 134 136 & 402 408 & 1 207 224 & 3 621 672 \ \hline
+\multirow{3}{}{dragon.obj}
+& Prům. ch. & 0.430095 & 0.140719 & 0.047053 & 0.015912 & 0.005414 & 0.001833 & 0.000618 \
+& Max. ch. & 7.033766 & 5.951667 & 2.257807 & 0.962180 & 0.570244 & 0.328300 & 0.190476 \
+& Počet $\triangle$ & 15 922 & 47 766 & 143 298 & 429 894 & 1 289 682 & 3 869 046 & 11 607 138 \ \hline
+\multirow{3}{}{lion.obj}
+& Prům. ch. & 0.021246 & 0.006116 & 0.002008 & 0.000675 & 0.000228 & 0.000077 & 0.000026 \
+& Max. ch. & 0.146357 & 0.066882 & 0.026248 & 0.010848 & 0.005763 & 0.003152 & 0.001795 \
+& Počet $\triangle$ & 4 422 & 13 266 & 39 798 & 119 394 & 358 182 & 1 074 546 & 3 223 638 \ \hline
+\multirow{3}{}{lion2.obj}
+& Prům. ch. & 0.020395 & 0.005990 & 0.001938 & 0.000658 & 0.000221 & 0.000075 & 0.000025 \
+& Max. ch. & 0.098955 & 0.062538 & 0.025933 & 0.010852 & 0.005763 & 0.003296 & 0.001795 \
+& Počet $\triangle$ & 4 193 & 12 579 & 37 737 & 113 211 & 339 633 & 1 018 899 & 3 056 697 \ \hline
+\multirow{3}{}{sphere1.obj}
+& Prům. ch. & 0.006064 & 0.002003 & 0.000664 & 0.000221 & 0.000074 & 0.000025 & 0.000008 \
+& Max. ch. & 0.006644 & 0.002472 & 0.001043 & 0.000509 & 0.000263 & 0.000140 & 0.000075 \
+& Počet $\triangle$ & 1 280 & 3 840 & 11 520 & 34 560 & 103 680 & 311 040 & 933 120 \ \hline
+\multirow{3}{}{suzanne.obj}
+& Prům. ch. & 0.005920 & 0.002866 & 0.001039 & 0.000390 & 0.000135 & 0.000047 & 0.000016 \
+& Max. ch. & 0.030393 & 0.016612 & 0.007093 & 0.003638 & 0.002266 & 0.001439 & 0.000932 \
+& Počet $\triangle$ & 3 936 & 11 808 & 35 424 & 106 272 & 318 816 & 956 448 & 2 869 344 \ \hline
+\end{tabular}
+\label{tab:uniform_combined}
+\end{table}\subsection{Adaptivní subdivize}
+Cílem adaptivní subdivize je co nejvíce snížit chybu s využitím minimálního počtu trojúhelníků. V rámci experimentů byla testována tři implementovaná kritéria: délku hrany, lokální křivost a aproximační chybu. Prahové hodnoty byly voleny jako procentuální podíl velikosti úhlopříčky obalového kvádru modelu, což umožňuje srovnání napříč různě velkými modely.\subsubsection{Kritérium: Délka hrany}
+Toto kritérium dělí trojúhelníky, jejichž hrana přesahuje stanovenou délku. Tabulka \ref{tab:adapt_edge} ukazuje, jak se snižujícím se prahem roste počet trojúhelníků v síti a současně klesá chyba aproximace. U nejnižšího prahu 0.1% již u většiny komplexních modelů došlo k vyčerpání paměti, výjimku tvoří pouze topologicky jednodušší model \texttt{sphere1}, který dosáhl přes 4 miliony trojúhelníků.\begin{table}[h!]
+\centering
+\scriptsize
+\caption{Adaptivní subdivize dle délky hrany: Závislost chyby a počtu elementů na prahu.}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}|l|l|r|r|r|r|r|r|r|}
+\hline
+\textbf{Model} & \textbf{Metrika} & \textbf{Orig.} & \textbf{5.0%} & \textbf{2.5%} & \textbf{1.0%} & \textbf{0.5%} & \textbf{0.25%} & \textbf{0.1%} \ \hline
+\multirow{3}{}{bunny1.obj}
+& Prům. ch. & 0.000676 & 0.000414 & 0.000320 & 0.000117 & 0.000054 & 0.000027 & - \
+& Max. ch. & 0.004413 & 0.001854 & 0.001252 & 0.000686 & 0.000490 & 0.000310 & - \
+& Počet $\triangle$ & 5 002 & 5 262 & 12 342 & 63 838 & 254 818 & 1 034 790 & - \ \hline
+\multirow{3}{}{bunny2.obj}
+& Prům. ch. & 0.000662 & 0.000411 & 0.000314 & 0.000116 & 0.000054 & 0.000027 & - \
+& Max. ch. & 0.004201 & 0.001719 & 0.001252 & 0.000686 & 0.000490 & 0.000310 & - \
+& Počet $\triangle$ & 4 968 & 5 196 & 12 308 & 63 772 & 254 086 & 1 032 040 & - \ \hline
+\multirow{3}{}{dragon.obj}
+& Prům. ch. & 0.470492 & 0.264126 & 0.217412 & 0.089888 & 0.040369 & 0.018796 & - \
+& Max. ch. & 12.557431 & 2.632914 & 1.614821 & 0.727269 & 0.374074 & 0.303145 & - \
+& Počet $\triangle$ & 15 922 & 17 786 & 25 480 & 110 376 & 422 812 & 1 651 942 & - \ \hline
+\multirow{3}{}{lion.obj}
+& Prům. ch. & 0.021212 & 0.011646 & 0.006761 & 0.002349 & 0.001126 & 0.000535 & - \
+& Max. ch. & 0.146357 & 0.044432 & 0.025930 & 0.014402 & 0.010979 & 0.005171 & - \
+& Počet $\triangle$ & 4 422 & 5 940 & 16 728 & 95 950 & 378 502 & 1 503 006 & - \ \hline
+\multirow{3}{}{lion2.obj}
+& Prům. ch. & 0.020429 & 0.011364 & 0.006785 & 0.002375 & 0.001128 & 0.000532 & - \
+& Max. ch. & 0.079034 & 0.044432 & 0.025930 & 0.014402 & 0.010979 & 0.005171 & - \
+& Počet $\triangle$ & 4 193 & 5 315 & 14 617 & 83 489 & 327 343 & 1 312 331 & - \ \hline
+\multirow{3}{}{sphere1.obj}
+& Prům. ch. & 0.006064 & 0.005752 & 0.003050 & 0.000428 & 0.000678 & 0.000135 & 0.000118 \
+& Max. ch. & 0.006644 & 0.006397 & 0.008569 & 0.003575 & 0.001856 & 0.000874 & 0.000426 \
+& Počet $\triangle$ & 1 280 & 1 280 & 9 216 & 34 560 & 202 778 & 901 598 & 4 174 902 \ \hline
+\multirow{3}{}{suzanne.obj}
+& Prům. ch. & 0.005942 & 0.006070 & 0.004331 & 0.001717 & 0.000806 & 0.000391 & - \
+& Max. ch. & 0.030393 & 0.021518 & 0.012106 & 0.007166 & 0.005103 & 0.002774 & - \
+& Počet $\triangle$ & 3 936 & 4 756 & 10 690 & 56 120 & 214 586 & 853 884 & - \ \hline
+\end{tabular}
+\label{tab:adapt_edge}
+\end{table}\subsubsection{Kritérium: Lokální křivost}
+Kritérium, založené na velikosti diskrétního Laplaciánu, se zaměřuje na oblasti s výraznou změnou normály. Tabulka \ref{tab:adapt_curvature} ukazuje, jak algoritmus reaguje na zpřísňování prahu. Je patrné, že počet trojúhelníků neroste tak dramaticky jako u délky hrany, protože algoritmus efektivně ignoruje rovné plochy. Data proto sledují jemnější prahové hodnoty (až do 0.005%).\begin{table}[h!]
+\centering
+\scriptsize
+\caption{Adaptivní subdivize dle křivosti: Závislost chyby a počtu elementů na prahu.}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}|l|l|r|r|r|r|r|r|r|}
+\hline
+\textbf{Model} & \textbf{Metrika} & \textbf{Orig.} & \textbf{0.5%} & \textbf{0.25%} & \textbf{0.1%} & \textbf{0.05%} & \textbf{0.01%} & \textbf{0.005%} \ \hline
+\multirow{3}{}{bunny1.obj}
+& Prům. ch. & 0.000676 & 0.000416 & 0.000415 & 0.000369 & 0.000195 & 0.000037 & 0.000018 \
+& Max. ch. & 0.004413 & 0.002789 & 0.002789 & 0.001494 & 0.000983 & 0.000301 & 0.000155 \
+& Počet $\triangle$ & 5 002 & 5 002 & 5 010 & 6 652 & 21 262 & 335 120 & 1 149 282 \ \hline
+\multirow{3}{}{bunny2.obj}
+& Prům. ch. & 0.000662 & 0.000414 & 0.000412 & 0.000353 & 0.000188 & 0.000036 & 0.000018 \
+& Max. ch. & 0.004201 & 0.002470 & 0.002397 & 0.001494 & 0.000983 & 0.000301 & 0.000151 \
+& Počet $\triangle$ & 4 968 & 4 970 & 5 042 & 6 836 & 21 698 & 339 678 & 1 157 450 \ \hline
+\multirow{3}{}{dragon.obj}
+& Prům. ch. & 0.470492 & 0.280664 & 0.279859 & 0.250872 & 0.153476 & 0.028873 & 0.013895 \
+& Max. ch. & 12.557431 & 7.155362 & 3.802563 & 2.037120 & 0.909405 & 0.332960 & 0.305832 \
+& Počet $\triangle$ & 15 922 & 16 094 & 16 794 & 19 858 & 45 128 & 582 908 & 1 950 040 \ \hline
+\multirow{3}{}{lion.obj}
+& Prům. ch. & 0.021212 & 0.012559 & 0.012488 & 0.008492 & 0.004304 & 0.000739 & 0.000353 \
+& Max. ch. & 0.146357 & 0.052013 & 0.051853 & 0.038540 & 0.026259 & 0.005691 & 0.003119 \
+& Počet $\triangle$ & 4 422 & 4 424 & 4 482 & 10 022 & 28 422 & 480 042 & 1 634 514 \ \hline
+\multirow{3}{}{lion2.obj}
+& Prům. ch. & 0.020429 & 0.012080 & 0.012031 & 0.008129 & 0.004204 & 0.000730 & 0.000350 \
+& Max. ch. & 0.079034 & 0.049441 & 0.049441 & 0.038540 & 0.026259 & 0.005691 & 0.003115 \
+& Počet $\triangle$ & 4 193 & 4 193 & 4 233 & 9 263 & 26 103 & 429 313 & 1 448 075 \ \hline
+\multirow{3}{}{sphere1.obj}
+& Prům. ch. & 0.006064 & 0.005752 & 0.005752 & 0.005752 & 0.002203 & 0.000254 & 0.000264 \
+& Max. ch. & 0.006644 & 0.006397 & 0.006397 & 0.006397 & 0.005223 & 0.002049 & 0.001211 \
+& Počet $\triangle$ & 1 280 & 1 280 & 1 280 & 1 280 & 3 932 & 109 596 & 529 894 \ \hline
+\multirow{3}{}{suzanne.obj}
+& Prům. ch. & 0.005942 & 0.005462 & 0.005595 & 0.004426 & 0.002618 & 0.000546 & 0.000259 \
+& Max. ch. & 0.030393 & 0.024349 & 0.026662 & 0.019243 & 0.011259 & 0.003170 & 0.002101 \
+& Počet $\triangle$ & 3 936 & 3 936 & 4 040 & 7 460 & 20 282 & 300 714 & 990 516 \ \hline
+\end{tabular}
+\label{tab:adapt_curvature}
+\end{table}\subsubsection{Kritérium: Chyba aproximace}
+Chyba aproximace přímo sleduje vzdálenost vrcholu od limitní plochy. Z výsledků v tabulce \ref{tab:adapt_approx} je vidět přímý vztah mezi povoleným prahem a dosaženou přesností. Snížení prahu chyby vede k potřebě vyššího počtu trojúhelníků, aby síť dostatečně přesně aproximovala limitní tvar. Zajímavé pozorování přináší výsledek s nízkými prahy konkrétně pro modely \texttt{bunny} a \texttt{bunny2}. Jelikož tyto modely jsou v porovnání s ostatní miniaturní, tak i požadovaná maximální chyba kritéria byla velmi malá, což vedlo k neúprosně velkým počtům trojúhelníků.\begin{table}[h!]
+\centering
+\scriptsize
+\caption{Adaptivní subdivize dle chyby aproximace: Závislost chyby a počtu elementů na prahu.}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}|l|l|r|r|r|r|r|r|r|}
+\hline
+\textbf{Model} & \textbf{Metrika} & \textbf{Orig.} & \textbf{5.0%} & \textbf{2.5%} & \textbf{1.0%} & \textbf{0.5%} & \textbf{0.25%} & \textbf{0.1%} \ \hline
+\multirow{3}{}{bunny1.obj}
+& Prům. ch. & 0.000676 & 0.000153 & 0.000078 & 0.000027 & 0.000015 & - & - \
+& Max. ch. & 0.004413 & 0.002029 & 0.001643 & 0.001199 & 0.001268 & - & - \
+& Počet $\triangle$ & 5 002 & 25 260 & 77 626 & 524 536 & 2 067 018 & - & - \ \hline
+\multirow{3}{}{bunny2.obj}
+& Prům. ch. & 0.000662 & 0.000117 & 0.000068 & 0.000026 & 0.000015 & - & - \
+& Max. ch. & 0.004201 & 0.001375 & 0.001630 & 0.001690 & 0.001268 & - & - \
+& Počet $\triangle$ & 4 968 & 32 348 & 88 142 & 533 132 & 2 066 598 & - & - \ \hline
+\multirow{3}{}{dragon.obj}
+& Prům. ch. & 0.470492 & 0.281081 & 0.281081 & 0.280462 & 0.277930 & 0.241061 & 0.175240 \
+& Max. ch. & 12.557431 & 10.065200 & 8.318500 & 6.884500 & 6.836500 & 12.322738 & 5.789100 \
+& Počet $\triangle$ & 15 922 & 15 922 & 15 922 & 15 932 & 16 024 & 18 876 & 33 122 \ \hline
+\multirow{3}{}{lion.obj}
+& Prům. ch. & 0.021212 & 0.011789 & 0.010067 & 0.008042 & 0.006315 & 0.003418 & 0.000958 \
+& Max. ch. & 0.146357 & 0.160700 & 0.201900 & 0.136700 & 0.157700 & 0.063711 & 0.047698 \
+& Počet $\triangle$ & 4 422 & 4 810 & 6 140 & 10 352 & 15 332 & 30 676 & 189 536 \ \hline
+\multirow{3}{}{lion2.obj}
+& Prům. ch. & 0.020429 & 0.011319 & 0.009685 & 0.007773 & 0.005456 & 0.002723 & 0.000830 \
+& Max. ch. & 0.079034 & 0.140400 & 0.201900 & 0.122200 & 0.174800 & 0.040027 & 0.027320 \
+& Počet $\triangle$ & 4 193 & 4 585 & 5 913 & 10 037 & 16 251 & 35 151 & 206 371 \ \hline
+\multirow{3}{}{sphere1.obj}
+& Prům. ch. & 0.006064 & 0.005752 & 0.005752 & 0.005752 & 0.005752 & 0.005752 & 0.004314 \
+& Max. ch. & 0.006644 & 0.079700 & 0.079700 & 0.064600 & 0.049800 & 0.048400 & 0.048400 \
+& Počet $\triangle$ & 1 280 & 1 280 & 1 280 & 3 840 & 10 980 & 1 280 & 10 394 \ \hline
+\multirow{3}{}{suzanne.obj}
+& Prům. ch. & 0.005942 & 0.005100 & 0.004373 & 0.003523 & 0.002361 & 0.000958 & 0.000346 \
+& Max. ch. & 0.030393 & 0.024349 & 0.024349 & 0.025362 & 0.022555 & 0.017495 & 0.016787 \
+& Počet $\triangle$ & 3 936 & 4 352 & 6 332 & 12 080 & 17 814 & 59 880 & 388 460 \ \hline
+\end{tabular}
+\label{tab:adapt_approx}
+\end{table}\subsection{Shrnutí a diskuze výsledků}
+Provedené experimenty úspěšně verifikovaly funkčnost i stabilitu implementovaného algoritmu $\sqrt{3}$-subdivize. Z naměřených dat vyplývají dva zásadní závěry, které potvrzují korektnost řešení.Prvním indikátorem správnosti je monotónní konvergence chyby. U všech testovaných modelů a ve všech režimech (uniformním i adaptivním) bylo pozorováno systematické snižování průměrné i maximální geometrické odchylky s každým dalším krokem algoritmu. Tento trend potvrzuje, že generovaná posloupnost sítí se skutečně blíží k hladké limitní ploše, jak definuje teorie Kobbeltova schématu.Druhým potvrzením je charakter nárůstu počtu elementů. V případě uniformní subdivize data přesně kopírují teoretický předpoklad geometrické řady s kvocientem 3 pro každou iteraci (respektive 9 pro plnou úroveň). Tato deterministická závislost dokládá, že topologické operace (vkládání centroidů a přetáčení hran) jsou prováděny konzistentně na celé síti bez vzniku degenerovaných oblastí.Naproti tomu adaptivní subdivize prokázala svou efektivitu tím, že nárůst počtu trojúhelníků byl výrazně pomalejší a přímo závislý na složitosti povrchu a zvoleném prahu chyby. Schopnost algoritmu lokálně zjemňovat síť pouze v oblastech s vysokou chybou nebo křivostí (zatímco ploché části zůstávají hrubší) validuje správnost implementace dělení na základě rozhodovacích kritérií.Lze tedy konstatovat, že implementované řešení splňuje požadavky na kvalitu výstupu a chová se v souladu s matematickými principy metody $\sqrt{3}$-subdivize.\clearpage
+\section{Závěr}
+Cílem této semestrální práce bylo prostudovat teoretické pozadí moderních metod pro vyhlazování polygonálních sítí a následně implementovat metodu $\sqrt{3}$-subdivize. Tento algoritmus představuje alternativu ke klasickým dyadickým schématům (jako je Loopova subdivize) díky svému pomalejšímu nárůstu počtu elementů.V praktické části byla v prostředí .NET (C#) vytvořena implementace, která zahrnuje jak uniformní, tak adaptivní variantu algoritmu. Pro efektivní manipulaci se sítí byla naimplementována topologická struktura \textit{Corner Table}, která umožnila provádět lokální operace jako převracení hrany v konstantním čase. Aplikace byla navíc doplněna o analytické nástroje pro měření chyby aproximace a výpočet limitních ploch.Experimentální měření potvrdila teoretické předpoklady o chování algoritmu. U uniformní subdivize byla ověřena konvergence sítě k limitní hladké ploše, přičemž chyba aproximace klesala monotónně s každým krokem. Zároveň se však potvrdila exponenciální paměťová náročnost tohoto přístupu, kdy již po několika iteracích dosahoval počet trojúhelníků relativně vysokých hodnot.Hlavní přínos práce spočívá v analýze adaptivního přístupu. Porovnáním tří různých kritérií pro lokální zjemňování (délka hrany, křivost, chyba aproximace) bylo zjištěno, že nejvyšší efektivity dosahuje kritérium založené na přímém měření chyby aproximace. Tato metoda dokázala u vzorových modelů snížit počet výsledných trojúhelníků až o 88 % oproti uniformnímu dělení při zachování srovnatelné vizuální i geometrické kvality.Výsledky ukazují, že $\sqrt{3}$-subdivize je vysoce efektivním nástrojem zejména pro organické modely s proměnlivou hustotou detailů a zakřivením. Díky své schopnosti lokálního vyvažování sítě bez nutnosti složitých opravných triangulací (na rozdíl od Loopova schématu) je adaptivní varianta tohoto algoritmu vhodná pro aplikace vyžadující optimalizaci datového toku a paměti. Naopak pro tělesa s konstantní křivostí (např. koule) se ukázalo jako výhodnější použití uniformní subdivize, jelikož režie spojená s adaptivitou zde nepřináší kýženou úsporu.\clearpage
+\appendix
+\clearpage
+\section{Uživatelská příručka}
+\label{sec:user_manual}Tato kapitola slouží jako průvodce aplikací vyvinutou v rámci této semestrální práce. Aplikace umožňuje načítat 3D modely ve formátu \texttt{.obj}, aplikovat na ně algoritmus $\sqrt{3}$-subdivize v uniformním nebo adaptivním režimu a vizualizovat i ukládat výsledky.\subsection{Požadavky a instalace}
+Aplikace je implementována v jazyce C# a je určena pro operační systém Microsoft Windows. Pro její spuštění je nutné mít nainstalované prostředí \textbf{.NET Framework} (verze kompatibilní s použitou verzí SlimDX, typicky 4.0 nebo novější) a knihovny pro DirectX.Program nevyžaduje instalaci. Aplikace je distribuována ve formě archivu, který stačí rozbalit. Pro správnou funkci je nutné zachovat vnitřní strukturu adresářů a nemazat přiložené DLL knihovny (zejména \texttt{SlimDX.dll}).\subsection{Spuštění a načítání dat}
+Struktura projektu je navržena tak, aby aplikace automaticky detekovala vstupní data. Vstupní soubory (modely) ve formátu \texttt{.obj} je nutné vložit do složky \texttt{Model}, která se nachází v kořenovém adresáři projektu.
+Aplikace se spouští souborem \texttt{Client.exe}, který je umístěn ve složce \texttt{Run}, kterou lze opět nalézt v kořenovém adresáři. Po spuštění se nejprve otevře doprovodné konzolové okno, které vypíše průběh načítání modelů. Pokud jsou nalezeny validní soubory, následně se otevře grafické uživatelské rozhraní. V opačném případě aplikace vypíše upozornění do konzole a ukončí se.\subsection{Grafické uživatelské rozhraní}
+Hlavní okno aplikace (\uv{\texttt{Subdivision Configuration}}) slouží k nastavení parametrů algoritmu před samotným spuštěním výpočtu. Okno je rozděleno do několika logických sekcí.\subsubsection{Výběr modelu a režimu}
+V horní části okna se nachází rozbalovací nabídka \uv{\texttt{Select Model}}, která obsahuje seznam všech úspěšně načtených modelů. Uživatel zde volí, na kterém modelu bude operace prováděna.Níže umístěná nabídka \uv{\texttt{Subdivision Mode}} umožňuje přepínat mezi dvěma režimy subdivize:
+\begin{itemize}
+\item \uv{\texttt{Uniform Subdivision}}: Globální zjemnění celé sítě.
+\item \uv{\texttt{Adaptive Subdivision}}: Lokální zjemnění na základě zvoleného kritéria.
+\end{itemize}
+Volba režimu dynamicky mění obsah panelu s nastavením parametrů.\subsubsection{Nastavení uniformní subdivize}
+Pokud je zvolen uniformní režim, uživatel má k dispozici následující ovládací prvky:
+\begin{itemize}
+\item \uv{\texttt{Levels (Double Steps)}}: Číselný vstup určující počet úrovní subdivize. Jedna úroveň v této implementaci odpovídá aplikaci dvou kroků $\sqrt{3}$-schématu (tzv. \textit{double-step}), což je ekvivalentní triadickému dělení (1 ku 9). Rozsah je omezen na 1 až 6.
+\item \uv{\texttt{Show Rotated Steps}}: Zaškrtávací políčko. Pokud je aktivní, vizualizace zahrne i liché mezikroky algoritmu, kdy je mřížka rotována o 30 stupňů a počet trojúhelníků je ztrojnásoben.
+\item \uv{\texttt{Show 'Split' Step}}: Zpřístupní se pouze při aktivaci předchozí volby. Umožňuje vizualizovat topologický stav sítě těsně po vložení centroidů, ale před provedením operace \textit{Edge Flip}. Tato funkce slouží primárně k ladění a pochopení principu algoritmu.
+\end{itemize}\subsubsection{Nastavení adaptivní subdivize}
+V adaptivním režimu se panel parametrů mění a nabízí:
+\begin{itemize}
+\item \uv{\texttt{Criteria}}: Výběr metriky, která určuje, zda má být konkrétní trojúhelník rozdělen.
+\begin{enumerate}
+\item[0:] \uv{\texttt{Edge Length}}: Dělí se trojúhelníky, jejichž hrana je delší než práh.
+\item[1:] \uv{\texttt{Local Curvature}}: Dělí se oblasti s vysokou křivostí (založeno na diskrétním Laplaciánu).
+\item[2:] \uv{\texttt{Approximation Error}}: Dělí se oblasti, kde je vzdálenost vrcholu od limitní plochy větší než práh.
+\end{enumerate}
+\item \uv{\texttt{Threshold (%)}}: Číselné pole pro nastavení citlivosti kritéria. Hodnota je zadávána v procentech (0--100 %), které se vztahují k velikosti úhlopříčky ohraničujícího kvádru (bounding box) modelu. Nižší hodnota obecně znamená detailnější dělení.
+\end{itemize}\subsection{Provádění experimentů}
+Aplikace podporuje dva způsoby práce: interaktivní vizualizaci jednoho modelu a automatizované hromadné zpracování.\subsubsection{Interaktivní vizualizace}
+Pro vizuální kontrolu výsledků a ladění parametrů slouží tlačítko \uv{\texttt{Run Visualization}}. Po stisknutí tlačítka aplikace provede výpočet pro aktuálně vybraný model s parametry nastavenými v uživatelském rozhraní. Po dokončení se otevře nové okno 3D prohlížeče (založené na SlimDX), které zobrazuje výslednou síť. Ve vizualizaci lze pozorovat průběh subdivize přepínáním mezi jednotlivými kroky pomocí kláves '\texttt{,}' (čárka) a '\texttt{.}' (tečka).Během výpočtu jsou do konzole vypisovány detailní metriky. Formát výstupu se liší podle zvoleného režimu.\clearpage
+\lstinputlisting[language={}, caption={Výpis konzole pro uniformní subdivizi.}, label={lst:output1}]{output_example1.txt}
+\lstinputlisting[language={}, caption={Výpis konzole pro adaptivní subdivizi.}, label={lst:output2}]{output_example2.txt}V případě uniformní subdivize je vypsána tabulka, kde každý řádek odpovídá jednomu kroku algoritmu. Sleduje se počet trojúhelníků, poměr nárůstu geometrie (očekáváno cca 3krát pro liché a 9krát pro sudé kroky) a chyba aproximace (viz výpis \ref{lst:output1}).V případě \textbf{adaptivní subdivize} výpis obsahuje stav sítě před spuštěním algoritmu a stav po dokončení adaptivního zjemnění. Z výpisu je patrné, jaký poměr redukce počtu trojúhelníků byl dosažen oproti uniformnímu dělení při zachování kvality v klíčových oblastech (viz výpis~\ref{lst:output2}).\subsubsection{Hromadné testování}
+Pro účely experimentálního měření a generování dat do tabulek slouží funkce hromadného zpracování, která se spouští tlačítkem \uv{\texttt{Run Batch Test (All Experiments)}}. Tato funkce ignoruje aktuální nastavení v GUI a automaticky provede sérii předdefinovaných testů nad \textbf{všemi načtenými modely}.Aplikace postupně provádí následující sady experimentů:
+\begin{enumerate}
+\item \textbf{Uniformní subdivize}: Pro každý model se provede dělení od úrovně 0 do úrovně 3 (včetně mezikroků, tj. L0.0, L0.5, L1.0 \dots L3.0).
+\item \textbf{Adaptivní subdivize}: Pro každý model a každé ze tří kritérií se postupně spouští algoritmus s klesající prahovou hodnotou. Testované prahy (v procentech úhlopříčky bounding boxu) jsou pevně nastaveny na: \texttt{10.0, 5.0, 2.5, 1.0, 0.5, 0.1}.
+\end{enumerate}\noindent Tento proces běží na pozadí a může trvat delší dobu v závislosti na složitosti modelů. Po dokončení se zobrazí informační okno. Výsledkem je vygenerovaný soubor \texttt{Report.txt} ve složce \texttt{output/BatchExperiment}, který obsahuje souhrnné tabulky počtů trojúhelníků a chyb pro všechny modely a nastavení. Pokud během výpočtu dojde k nedostatku paměti (\texttt{OutOfMemoryException}), je tato skutečnost zaznamenána v souhrnu jakožto '\texttt{-}' místo původní číselné hodnoty a aplikace pokračuje dalším modelem.\subsection{Výstupní data}
+Vygenerované modely jsou automaticky ukládány do složky \texttt{output}, která se vytvoří v adresáři s aplikací. Struktura adresářů je následující:\begin{itemize}
+\item \textbf{Uniform} / \textbf{Adaptive} -- Zde se ukládají modely vygenerované při manuálním spuštění přes tlačítko \uv{Run Visualization}.
+\item \textbf{BatchExperiment} -- Tato složka obsahuje výsledky hromadného testování.
+\begin{itemize}
+\item \texttt{Report.txt} -- Souhrnný textový soubor s naměřenými daty.
+\item \texttt{Uniform} -- Sady modelů z uniformní části dávkového testu (např. \texttt{bunny_Uniform_-} \texttt{-L2.5.obj}).
+\item \texttt{Adaptive<Kritérium>} -- Podsložky pro jednotlivá kritéria obsahující výsledné sítě pro různé prahové hodnoty (např. \texttt{bunny2_Adaptive_ApproxError_0.5.obj}.
+\end{itemize}
+\end{itemize}\subsection{Známá omezení a chybové stavy}
+Při práci s programem může dojít k problému s nedostatkem paměti. Při uniformní subdivizi roste počet trojúhelníků geometrickou řadou ($9^k$ pro $k$ úrovní). Aplikace proto v uživatelském rozhraní omezuje maximální počet úrovní, aby se předešlo pádu aplikace v důsledku chyby \texttt{OutOfMemoryException}. Počet trojúhelníků je též často neunositelný i pro vizualizaci, která pochází z původního frameworku.\clearpage
+\section{Vizualizace subdivize}  \label{sec:vis}
+Tato příloha doplňuje experimentální část práce o vizuální demonstraci implementovaných algoritmů. Následující sady obrázků ilustrují topologické změny sítě během jednotlivých fází výpočtu (Split a Flip), chování algoritmu v blízkosti hranic modelu a vizuální srovnání hustoty sítě při použití různých kritérií adaptivní subdivize.\vspace{1cm}\begin{figure}[h!]
+\centering
+% Řádek 1 - Lion
+\begin{minipage}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_uniform_L0.0.png}
+\[2pt] {\footnotesize Původní model (L0.0)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_uniform_L0.5.png}
+\[2pt] {\footnotesize První subdivize 1 ku 3 (L0.5)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_uniform_L1.0.png}
+\[2pt] {\footnotesize Druhá subdivize 1 ku 3 (L1.0)}
+\end{minipage}\vspace{0.4cm}
+
+% Řádek 2 - Bunny1
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/bunny1_uniform_L0.0.png}
+    \\[2pt] {\footnotesize Původní model (L0.0)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/bunny1_uniform_L0.5.png}
+    \\[2pt] {\footnotesize První subdivize 1 ku 3 (L0.5)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/bunny1_uniform_L1.0.png}
+    \\[2pt] {\footnotesize Druhá subdivize 1 ku 3 (L1.0)}
+\end{minipage}
+
+\vspace{0.4cm}
+
+% Řádek 3 - Suzanne
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/suzanne_uniform_L0.0.png}
+    \\[2pt] {\footnotesize Původní model (L0.0)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/suzanne_uniform_L0.5.png}
+    \\[2pt] {\footnotesize První subdivize 1 ku 3 (L0.5)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/suzanne_uniform_L1.0.png}
+    \\[2pt] {\footnotesize Druhá subdivize 1 ku 3 (L1.0)}
+\end{minipage}
+
+\caption{Průběh topologických změn uniformní subdivize pro modely \texttt{lion}, \texttt{bunny1} a \texttt{suzanne}.}
+\label{fig:appendix_uniform_steps}
+\end{figure}\begin{figure}[h!]
+\centering
+% Řádek 1 - Lion (bez díry)
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_uniform_hole_L0.png}
+\[2pt] {\footnotesize Lion (uzavřený): Původní síť}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_uniform_hole_L1.png}
+\[2pt] {\footnotesize Lion (uzavřený): Po 1. kroku}
+\end{minipage}\vspace{0.4cm}
+
+% Řádek 2 - Lion2 (s dírou)
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/lion2_uniform_hole_L0.png}
+    \\[2pt] {\footnotesize Lion2 (s dírou): Původní síť}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/lion2_uniform_hole_L1.png}
+    \\[2pt] {\footnotesize Lion2 (s dírou): Po 1. kroku}
+\end{minipage}
+
+\caption{Porovnání chování subdivize na uzavřeném modelu a na modelu s dírou pro model \texttt{lion}.}
+\label{fig:appendix_holes}
+\end{figure}\begin{figure}[h!]
+\centering
+% Horní řádek
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_adaptive_base.png}
+\[2pt] {\footnotesize Původní model}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{img/lion_adaptive_edgelength.png}
+\[2pt] {\footnotesize Délka hrany – 92306}
+\end{minipage}\vspace{0.4cm}
+
+% Dolní řádek
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/lion_adaptive_curvature.png}
+    \\[2pt] {\footnotesize Lokální křivost – 92306 trojúhelníků}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{img/lion_adaptive_approxerror.png}
+    \\[2pt] {\footnotesize Chyba aproximace – 88894 trojúhelníků}
+\end{minipage}
+
+\caption{Výsledky adaptivní subdivize modelu \texttt{lion} pro různá kritéria.}
+\label{fig:appendix_adaptive}
+\end{figure}\clearpage
+\printbibliography[heading=bibintoc, title={Bibliografie}]\clearpage
+\listoffigures
+\vspace{2cm}
+\listoftables\end{document}

@@ -6,12 +6,12 @@ using OpenTK.Mathematics;
 namespace OpenGLRenderer
 {
     /// <summary>
-    /// GPU representation of a <see cref="TriangleMesh"/> using OpenTK OpenGL 3.3 VAO/VBO/EBO buffers.
-    /// Interleaved vertex layout: position (3f), normal (3f) = 6 floats (24 bytes).
-    /// Also builds a lazy normal-vector line VAO on demand.
+    /// GPU mesh buffers (VAO/VBO/EBO) and lazy normal-vector overlay for a <see cref="TriangleMesh"/>.
     /// </summary>
     internal sealed class GpuMesh : IDisposable
     {
+        // --- CONSTANTS & FIELDS ---
+
         private const int FloatsPerVertex = 6;
         private const int StrideBytes = FloatsPerVertex * sizeof(float);
 
@@ -26,6 +26,8 @@ namespace OpenGLRenderer
         private float[] _positions;
         private float[] _normals;
 
+        // --- PROPERTIES ---
+
         public int VertexCount { get; }
         public int TriangleCount { get; }
         public int IndexCount { get; }
@@ -34,6 +36,9 @@ namespace OpenGLRenderer
         public Vector3 BoundsCenter { get; }
         public float BoundsDiagonal { get; }
 
+        // --- CONSTRUCTOR ---
+
+        /// <summary>Uploads mesh geometry to GPU buffers and computes bounding metrics.</summary>
         public GpuMesh(TriangleMesh mesh)
         {
             if (mesh == null) throw new ArgumentNullException(nameof(mesh));
@@ -163,6 +168,9 @@ namespace OpenGLRenderer
             GL.BindVertexArray(0);
         }
 
+        // --- NORMALS & DRAWING ---
+
+        /// <summary>Fallback area-weighted vertex normals when the mesh provides none.</summary>
         private static Point3D[] ComputeSmoothVertexNormals(Point3D[] pts, Triangle[] tris)
         {
             double[] accX = new double[pts.Length];
@@ -211,6 +219,7 @@ namespace OpenGLRenderer
             GL.BindVertexArray(0);
         }
 
+        /// <summary>Draws vertex normal lines (built lazily on first use).</summary>
         public void DrawNormals()
         {
             if (VertexCount == 0) return;
@@ -224,6 +233,7 @@ namespace OpenGLRenderer
             GL.BindVertexArray(0);
         }
 
+        /// <summary>Builds normal-vector line segments (subsampled for very large meshes).</summary>
         private void BuildNormalsBuffers()
         {
             if (_positions == null || _normals == null) return;
