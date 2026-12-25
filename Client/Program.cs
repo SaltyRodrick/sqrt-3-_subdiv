@@ -30,7 +30,7 @@ namespace Client
             List<string> filesToLoad = new List<string>();
 
             string exeDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            string modelsPath = Path.GetFullPath(Path.Combine(exeDirectory, @"..\Models"));
+            string modelsPath = Path.Combine(exeDirectory, "input");
 
             if (!Directory.Exists(modelsPath))
             {
@@ -52,7 +52,7 @@ namespace Client
             }
             else
             {
-                Console.WriteLine($"[Warning] Models directory not found at: {modelsPath}");
+                Console.WriteLine($"[Warning] Input directory not found at: {modelsPath}");
             }
 
             // Add files from command line arguments (Drag & Drop support)
@@ -64,7 +64,7 @@ namespace Client
 
             if (filesToLoad.Count == 0)
             {
-                Console.WriteLine("No input files found. Please ensure the 'Models' directory exists or drag & drop .obj files onto the exe.");
+                Console.WriteLine("No input files found. Place .obj files into the 'input' folder next to the .exe or drag & drop them onto the .exe.");
             }
 
             Console.WriteLine("Loading models...");

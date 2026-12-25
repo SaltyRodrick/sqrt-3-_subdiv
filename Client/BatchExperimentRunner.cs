@@ -52,17 +52,11 @@ namespace Client
 
         // --- CONSTRUCTOR ---
 
-        /// <summary>Initializes the batch runner and prepares a clean output directory.</summary>
+        /// <summary>Initializes the batch runner and prepares a clean 'output' directory next to the executable.</summary>
         public BatchExperimentRunner(Dictionary<string, TriangleMesh> meshes)
         {
             _meshes = meshes;
-
-            string exePath = AppDomain.CurrentDomain.BaseDirectory;
-            string devRunPath = Path.GetFullPath(Path.Combine(exePath, @"..\..\..\..\Run"));
-
-            _baseOutputDirectory = Directory.Exists(devRunPath)
-                ? Path.Combine(devRunPath, "output")
-                : Path.Combine(exePath, "output");
+            _baseOutputDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output");
 
             if (Directory.Exists(_baseOutputDirectory))
                 Directory.Delete(_baseOutputDirectory, true);
